@@ -43,7 +43,7 @@ export default function Converter({ categories, units }: { categories: UnitCateg
       </div>
 
       {ok && (
-        <table className="tbl compact">
+        <div className="tbl-wrap"><table className="tbl compact">
           <thead><tr><th>Unit</th><th style={{ textAlign: "right" }}>{fmt(value)} {from!.symbol} =</th></tr></thead>
           <tbody>
             {catUnits.map((u) => (
@@ -53,7 +53,7 @@ export default function Converter({ categories, units }: { categories: UnitCateg
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </div>
   );

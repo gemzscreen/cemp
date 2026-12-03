@@ -102,7 +102,7 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - UI `components/BeamOptimizer.tsx` on `/games/beam?l=N`; runs via `recordRun(run, "beam")` with `std: true`.
 
 ## Theme, badges, rate sets (v2.8.0)
-- Night mode: `html[data-theme]` set before paint (script in `app/layout.tsx`), switch `components/ThemeSwitch.tsx`. Use `var(--card)` for white surfaces, `var(--bar)` for dark bars/buttons, `var(--edge)` for outlines and offset shadows; never hard-code `#fff` backgrounds. Drawings stay light via the paper-island rule (`.bo-elev, .tb-canvas, .cpm-canvas, .diagram, .sketch, .quote-doc …`): add new drawing containers there.
+- Night mode: `html[data-theme]` set before paint (script in `app/layout.tsx`), switch `components/ThemeSwitch.tsx`. Use `var(--card)` for white surfaces, `var(--bar)` for dark bars/buttons, `var(--on-gold)` for text on gold (never `var(--navy)`: it turns light in Night mode), `var(--edge)` for outlines and offset shadows; never hard-code `#fff` backgrounds. Drawings stay light via the paper-island rule (`.bo-elev, .tb-canvas, .cpm-canvas, .diagram, .sketch, .quote-doc …`): add new drawing containers there.
 - Dashboard badges are computed in `app/(app)/page.tsx` (review queue, games < 3★, projects without an issued quote, new scroll cards, unsynced batches).
 - Labour rate sets: `normalizeRates().sets` (`RateSet`: id, name, currency PHP|BND, vat, labour). Projects store `costing.rateSet`; always resolve with `rateSetOf()` and apply `withRateSet()` before `computeCost` (no-VAT sets zero the VAT). Money via `money(x, cur)` / `amountWords(x, cur)`; quote snapshots carry `cur`.
 
@@ -118,3 +118,6 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - Data `lib/hazard` (`SCENES`: items with `kind`, `box` [x,y,w,h] on an 800 × 460 canvas, `hazard {name, why, fix, ref}` or `safe` text, `bg` for non-tappable). Drawing per kind in `components/HazardHunt.tsx` (each kind draws inside its box). New scene = data + any new kind's drawer; screenshot-check every scene (Playwright) before pushing.
 - Hazard text in Gemz's own words; refs are OSHA 29 CFR 1926 clauses, checked by search before use; PH limits carry the `VERIFY_NOTE` (RA 11058, DO 252 s.2025). Search before adding regulatory claims.
 - Runs via `recordRun(run, "hazard")`: cost = seconds, std = all hazards found (only std runs set best time).
+
+## Phone layout (v2.12.1)
+- `html, body { overflow-x: clip }` stops sideways page scroll (don't switch to `overflow: hidden`, it breaks the sticky header). Mobile `.nav` is fixed at `top: 58px` (header height). Grids holding form controls use `minmax(0, …)`; wide tables go in `.tbl-wrap`. iOS Safari sizes selects wider than Chromium, so test at 360–390 px.

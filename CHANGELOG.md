@@ -2,6 +2,11 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.12.1: Phone menu and Night mode fixes (2026-12-03)
+- iPhone: pages scrolled sideways (Safari sizes the converter's selects/grid wider than Chromium), dragging the open menu off-screen. Now `html, body { overflow-x: clip }` (keeps the sticky header), mobile `.nav` is `position: fixed` under the 58 px header, converter grid uses `minmax(0, …)`, result wraps, table in `.tbl-wrap`.
+- Night mode: `--navy` flips to a light colour, so everything using it on gold or as a background broke. New `--on-gold: #1c2533` for text on gold (10 rules); `.est-hero` uses fixed navy; hamburger bars `#fff`; `.conv-result`, `.msg.ok/.err` use `--safe`/`--avoid` in dark.
+- Checked at 390 px in both themes, including a forced 600 px element (page stays 390 wide, menu spans 0–390 under the header).
+
 ## v2.12.0: Games - Spot the Hazard (2026-12-03)
 - **Spot the Hazard** (`/games/hazard?l=N`, `components/HazardHunt.tsx`, data `lib/hazard`): five SVG site scenes built from item kinds (worker, ladder, scaffold parts, trench, spoil, pipes, bucket, hole/cover, stack, cord …), each item in a box on an 800 × 460 canvas (`top` crops empty sky). 20 hazards + 14 safe decoys.
 - Hazard text in own words with OSHA 29 CFR 1926 clauses (checked Dec 2026: 1926.451(c)(2)(ii), 1926.651(e), 1926.651(j)(2), 1926.502(i), 1926.1053(b)(13), 1926.250(b)(1) …) and a verify note for PH limits (RA 11058, DO 252 s.2025).
