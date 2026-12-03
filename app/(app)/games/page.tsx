@@ -4,6 +4,7 @@ import { LEVELS } from "@/lib/truss/levels";
 import { GAMES } from "@/lib/games";
 import { CPM_LEVELS } from "@/lib/cpm/levels";
 import { BEAM_LEVELS, budgetOf } from "@/lib/beam";
+import { QTY_LEVELS } from "@/lib/qty";
 import GameIcon from "@/components/GameIcon";
 import OfflineButton from "@/components/OfflineButton";
 
@@ -13,14 +14,16 @@ const peso = (x: number) => "₱" + Math.round(x).toLocaleString("en-PH");
 export default async function GamesPage() {
   const { supabase } = await getMe();
   const { data: all } = await supabase.from("game_bests").select("game,level,stars,best_cost,runs");
-  const data = (all ?? []).filter((b) => b.game === "truss"), cpmData = (all ?? []).filter((b) => b.game === "cpm"), beamData = (all ?? []).filter((b) => b.game === "beam");
+  const data = (all ?? []).filter((b) => b.game === "truss"), cpmData = (all ?? []).filter((b) => b.game === "cpm"), beamData = (all ?? []).filter((b) => b.game === "beam"), qtyData = (all ?? []).filter((b) => b.game === "qty");
+  const qtyBest = new Map(qtyData.map((b) => [b.level as number, b]));
+  const qtyTotal = qtyData.reduce((s, b) => s + (b.stars as number), 0);
   const best = new Map(data.map((b) => [b.level as number, b]));
   const cpmBest = new Map(cpmData.map((b) => [b.level as number, b]));
   const beamBest = new Map(beamData.map((b) => [b.level as number, b]));
   const beamTotal = beamData.reduce((s, b) => s + (b.stars as number), 0);
   const total = data.reduce((s, b) => s + (b.stars as number), 0);
   const cpmTotal = cpmData.reduce((s, b) => s + (b.stars as number), 0);
-  const starsOf = (slug: string) => (slug === "truss" ? `${total} / ${LEVELS.length * 3}` : slug === "cpm" ? `${cpmTotal} / ${CPM_LEVELS.length * 3}` : slug === "beam" ? `${beamTotal} / ${BEAM_LEVELS.length * 3}` : "–");
+  const starsOf = (slug: string) => (slug === "truss" ? `${total} / ${LEVELS.length * 3}` : slug === "cpm" ? `${cpmTotal} / ${CPM_LEVELS.length * 3}` : slug === "beam" ? `${beamTotal} / ${BEAM_LEVELS.length * 3}` : slug === "qty" ? `${qtyTotal} / ${QTY_LEVELS.length * 3}` : "–");
   return (
     <div>
       <div className="lib-head">
@@ -115,6 +118,28 @@ export default async function GamesPage() {
           })}
         </div>
         <div style={{ marginTop: ".8rem" }}><OfflineButton urls={["/games", "/games/beam"]} label="Save Beam Optimizer for offline" /></div>
+      </section>
+      <section className="panel tb-hub" id="qty" style={{ marginTop: "1.2rem" }}>
+        <div className="tb-hub-head">
+          <div>
+            <h2 style={{ margin: 0 }}>Guess the Quantity levels</h2>
+            <p className="sub" style={{ margin: ".2rem 0 0" }}>Read the job, guess one quantity, then see the answer worked out by CEMP&apos;s own estimators (PH-practice factors). 3★ within 5%, 2★ within 15%, 1★ within 30%; the hint caps a level at 2★.</p>
+          </div>
+          <div className="tb-total">★ {qtyTotal} / {QTY_LEVELS.length * 3}</div>
+        </div>
+        <div className="tb-levels">
+          {QTY_LEVELS.map((l) => {
+            const b = qtyBest.get(l.id);
+            return (
+              <Link key={l.id} href={`/games/qty?l=${l.id}`} className="tb-level-card">
+                <span className="tb-lnum">{l.id}</span>
+                <span className="tb-lbody"><strong>{l.name}</strong><small>Guess: {l.ask}</small></span>
+                <span className="tb-lstars">{[1, 2, 3].map((i) => <span key={i} className={b && i <= (b.stars as number) ? "on" : ""}>★</span>)}<small>{b?.best_cost != null ? `best ±${Number(b.best_cost)}%` : b ? `${b.runs} run(s)` : "not played"}</small></span>
+              </Link>
+            );
+          })}
+        </div>
+        <div style={{ marginTop: ".8rem" }}><OfflineButton urls={["/games", "/games/qty"]} label="Save Guess the Quantity for offline" /></div>
       </section>
     </div>
   );

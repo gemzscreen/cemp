@@ -910,3 +910,20 @@ html[data-theme="dark"] .tile:not(.dark):not(.scroll) { border-color: var(--line
 .rs-add summary { cursor: pointer; font-weight: 700; margin-bottom: .6rem; }
 .cost-set { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin: .6rem 0; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
 .cost-set select { width: auto; }
+
+/* v2.11.0 Guess the Quantity */
+.qg-job { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.qg-job .panel { margin: 0; }
+.qg-facts h2 { margin-top: 0; }
+.qg-facts td:last-child { text-align: right; white-space: nowrap; }
+.qg-hint { margin-top: .6rem; padding: .6rem .8rem; border: 1.5px dashed var(--edge); border-radius: 8px; background: var(--card); }
+.qg-hint ul { margin: 0 0 .4rem; padding-left: 1.1rem; font-size: .88rem; }
+.qg-sketch .sketch { margin: 0; }
+.qg-ask { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: flex-end; margin-bottom: 1rem; }
+.qg-ask .fld { flex: 1 1 260px; margin: 0; }
+.qg-in { display: flex; align-items: center; gap: .5rem; }
+.qg-in input { font-size: 1.3rem; font-weight: 700; max-width: 12rem; }
+.qg-in em { font-style: normal; color: var(--muted); }
+.qg-steps { padding-left: 1.2rem; font-size: .9rem; line-height: 1.5; }
+.qg-hit td { font-weight: 800; background: rgba(224, 160, 48, .18); }
+@media (max-width: 860px) { .qg-job { grid-template-columns: minmax(0, 1fr); } }

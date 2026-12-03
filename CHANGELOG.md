@@ -2,6 +2,12 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.11.0: Games - Guess the Quantity (2026-12-03)
+- **Guess the Quantity** (`/games/qty?l=N`, `components/QtyGuess.tsx`, engine `lib/qty`): ten jobs, each a real estimator run (`est-*` calc + inputs, presets applied as in the estimator). The player guesses one BOM material; the answer, working and BOM come from `lib/calc`, so the game cannot drift from Estimate.
+- Scoring `score()`: 3★ ≤ 5%, 2★ ≤ 15%, 1★ ≤ 30% (or 1/2/3 whole units for counts); hint caps at 2★. Runs: game `qty`, cost = % error, std = no hint.
+- All ten answers checked against independent Python hand calcs.
+- Migration `v2_11_0_game_qty` (game check constraint allows `qty`). Hub section, dashboard star total, styles `.qg-*`.
+
 ## v2.10.0: Material price list per rate set (2026-11-27)
 - **Each rate set owns its material price list** (`RateSet.materials`, stored inside `user_rates.sets`, no migration): PH Region X, PH Region IX and Brunei can each carry their own unit prices in their own currency.
 - **Projects** use the price list of the rate set they pick in Costing: "⇣ Fill blanks" reads from it and "⇡ Save prices" writes to it; the messages and the link name the set.

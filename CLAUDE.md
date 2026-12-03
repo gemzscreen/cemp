@@ -105,3 +105,11 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - Night mode: `html[data-theme]` set before paint (script in `app/layout.tsx`), switch `components/ThemeSwitch.tsx`. Use `var(--card)` for white surfaces, `var(--bar)` for dark bars/buttons, `var(--edge)` for outlines and offset shadows; never hard-code `#fff` backgrounds. Drawings stay light via the paper-island rule (`.bo-elev, .tb-canvas, .cpm-canvas, .diagram, .sketch, .quote-doc …`): add new drawing containers there.
 - Dashboard badges are computed in `app/(app)/page.tsx` (review queue, games < 3★, projects without an issued quote, new scroll cards, unsynced batches).
 - Labour rate sets: `normalizeRates().sets` (`RateSet`: id, name, currency PHP|BND, vat, labour). Projects store `costing.rateSet`; always resolve with `rateSetOf()` and apply `withRateSet()` before `computeCost` (no-VAT sets zero the VAT). Money via `money(x, cur)` / `amountWords(x, cur)`; quote snapshots carry `cur`.
+
+## Releases (v2.9+)
+- Every version needs `content/batches/vX_Y_Z.ts` with `notes` (entries/clauses may be empty), registered in `content/index.ts`. The dashboard "What's new" card and /releases only show synced batches; code-only releases are otherwise invisible.
+
+## Guess the Quantity (v2.11.0)
+- Engine `lib/qty` (pure): `QTY_LEVELS` (calc key, input overrides, `show` facts, `hint` field keys, `tip`, `target` material key), `levelData()` runs the estimator, `score()`. Never hard-code answers: they come from `lib/calc`. When an estimator's factors change, answers change with it; re-check tips still hold.
+- New level = add a row; check with tsx that every field key exists and the target material is returned, and verify the answer with an independent hand/Python calc.
+- UI `components/QtyGuess.tsx` on `/games/qty?l=N`; runs via `recordRun(run, "qty")`: cost = % error, `std` = no hint (only std runs set best error).
