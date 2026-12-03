@@ -113,3 +113,8 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - Engine `lib/qty` (pure): `QTY_LEVELS` (calc key, input overrides, `show` facts, `hint` field keys, `tip`, `target` material key), `levelData()` runs the estimator, `score()`. Never hard-code answers: they come from `lib/calc`. When an estimator's factors change, answers change with it; re-check tips still hold.
 - New level = add a row; check with tsx that every field key exists and the target material is returned, and verify the answer with an independent hand/Python calc.
 - UI `components/QtyGuess.tsx` on `/games/qty?l=N`; runs via `recordRun(run, "qty")`: cost = % error, `std` = no hint (only std runs set best error).
+
+## Spot the Hazard (v2.12.0)
+- Data `lib/hazard` (`SCENES`: items with `kind`, `box` [x,y,w,h] on an 800 × 460 canvas, `hazard {name, why, fix, ref}` or `safe` text, `bg` for non-tappable). Drawing per kind in `components/HazardHunt.tsx` (each kind draws inside its box). New scene = data + any new kind's drawer; screenshot-check every scene (Playwright) before pushing.
+- Hazard text in Gemz's own words; refs are OSHA 29 CFR 1926 clauses, checked by search before use; PH limits carry the `VERIFY_NOTE` (RA 11058, DO 252 s.2025). Search before adding regulatory claims.
+- Runs via `recordRun(run, "hazard")`: cost = seconds, std = all hazards found (only std runs set best time).

@@ -876,7 +876,7 @@ html[data-theme="dark"] .btn:not(.ghost) { color: #1c2533; }
 html[data-theme="dark"] table th { color: var(--ink); }
 html[data-theme="dark"] .badge { filter: saturate(.9) brightness(.95); }
 /* Drawings, sketches, quotations and diagrams stay on paper: every colour inside them is tuned for a light ground. */
-html[data-theme="dark"] :is(.bo-elev, .bo-sec, .tb-canvas, .cpm-canvas, .dia, .diagram, .sketch, .quote-doc, .katex-display, svg.dg) {
+html[data-theme="dark"] :is(.bo-elev, .bo-sec, .tb-canvas, .cpm-canvas, .dia, .diagram, .sketch, .quote-doc, .katex-display, svg.dg, .hz-scene) {
   --ink: #1f2a37; --ink-2: #4b5563; --muted: #6b7280; --card: #ffffff; --line: #e5e0d4; --navy: #1e2b3c; --edge: #1e2b3c; --soft: #f4f6f9;
   color: var(--ink); color-scheme: light;
 }
@@ -927,3 +927,18 @@ html[data-theme="dark"] .tile:not(.dark):not(.scroll) { border-color: var(--line
 .qg-steps { padding-left: 1.2rem; font-size: .9rem; line-height: 1.5; }
 .qg-hit td { font-weight: 800; background: rgba(224, 160, 48, .18); }
 @media (max-width: 860px) { .qg-job { grid-template-columns: minmax(0, 1fr); } }
+
+/* v2.12.0 Spot the Hazard */
+.hz-scene { border: 1.5px solid var(--edge); border-radius: 10px; overflow: hidden; -webkit-overflow-scrolling: touch; background: #eef3f8; box-shadow: 3px 3px 0 var(--edge); }
+.hz-scene svg { display: block; touch-action: manipulation; }
+@media (max-width: 700px) { .hz-scene { overflow-x: auto; } .hz-scene svg { min-width: 680px; } }
+.hz-item.tap { cursor: pointer; }
+.hz-item.tap:focus-visible { outline: none; }
+.hz-item.tap:focus-visible rect:first-child { stroke: #1b6fd1; stroke-width: 2; stroke-dasharray: 4 3; }
+.hz-n { font: 800 13px system-ui, sans-serif; fill: #fff; }
+.hz-x { font: 800 20px system-ui, sans-serif; fill: #d9443a; }
+.hz-t { font: 600 11px system-ui, sans-serif; fill: #2b3a4d; } .hz-t.b { font-weight: 800; }
+.hz-list { padding-left: 1.3rem; display: grid; gap: .7rem; }
+.hz-list li > span:not(.badge), .hz-list li small { display: block; font-size: .9rem; }
+.hz-list li small { color: var(--muted); }
+.hz-list li.missed > b { color: #b4532a; }

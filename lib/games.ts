@@ -10,9 +10,10 @@ export const GAMES: Game[] = [
     blurb: "Size the cheapest RC beam that passes NSCP 2015 bending, shear, bar fit and deflection. Six levels, ₱ budget, stars." },
   { slug: "qty", name: "Guess the Quantity", icon: "qty", live: true, href: "/games/qty",
     blurb: "Guess the cement, CHB, rebar, tiles or boards for a real job, then see CEMP's estimator working. Ten levels, stars for closeness." },
+  { slug: "hazard", name: "Spot the Hazard", icon: "hazard", live: true, href: "/games/hazard",
+    blurb: "Tap the unsafe acts and conditions in five site scenes: ladders, trenches, scaffolds, slab edges, fit-out. Each hazard explained with the fix." },
   { slug: "splice", name: "Splice Zone", icon: "splice", live: false, blurb: "Place lap splices where the code allows them in beams and columns." },
   { slug: "pipe", name: "Pipe Puzzle", icon: "pipe", live: false, blurb: "Route supply and drainage lines with the right sizes, slopes and fittings." },
 
 
-  { slug: "hazard", name: "Spot the Hazard", icon: "hazard", live: false, blurb: "Find the unsafe acts and conditions on a site scene before time runs out." },
 ];

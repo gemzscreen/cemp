@@ -2,6 +2,12 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.12.0: Games - Spot the Hazard (2026-12-03)
+- **Spot the Hazard** (`/games/hazard?l=N`, `components/HazardHunt.tsx`, data `lib/hazard`): five SVG site scenes built from item kinds (worker, ladder, scaffold parts, trench, spoil, pipes, bucket, hole/cover, stack, cord …), each item in a box on an 800 × 460 canvas (`top` crops empty sky). 20 hazards + 14 safe decoys.
+- Hazard text in own words with OSHA 29 CFR 1926 clauses (checked Dec 2026: 1926.451(c)(2)(ii), 1926.651(e), 1926.651(j)(2), 1926.502(i), 1926.1053(b)(13), 1926.250(b)(1) …) and a verify note for PH limits (RA 11058, DO 252 s.2025).
+- Scoring `stars()`: 3★ all + ≤ 1 miss, 2★ ≥ all−1 + ≤ 3 misses, 1★ ≥ half. Runs: game `hazard`, cost = seconds, weight = found, max_ratio = misses, std = all found.
+- Migration `v2_12_0_game_hazard`. Hub section, dashboard star total, `.hz-*` styles, `.hz-scene` in the Night-mode paper-island rule; scenes scroll sideways below 700 px.
+
 ## v2.11.0: Games - Guess the Quantity (2026-12-03)
 - **Guess the Quantity** (`/games/qty?l=N`, `components/QtyGuess.tsx`, engine `lib/qty`): ten jobs, each a real estimator run (`est-*` calc + inputs, presets applied as in the estimator). The player guesses one BOM material; the answer, working and BOM come from `lib/calc`, so the game cannot drift from Estimate.
 - Scoring `score()`: 3★ ≤ 5%, 2★ ≤ 15%, 1★ ≤ 30% (or 1/2/3 whole units for counts); hint caps at 2★. Runs: game `qty`, cost = % error, std = no hint.
