@@ -13,6 +13,7 @@ import { SCENES } from "@/lib/hazard";
 import { LEVELS } from "@/lib/truss/levels";
 import { CPM_LEVELS } from "@/lib/cpm/levels";
 import { BEAM_LEVELS } from "@/lib/beam/levels";
+import { RAW_LEVELS as PIPE_LEVELS } from "@/lib/pipe/levels";
 import { BATCHES } from "@/content";
 
 
@@ -107,7 +108,7 @@ export default async function Dashboard() {
           <span className="icon"><NavIcon name="games" size={22} /></span>
           <span className="name">Games</span>
           <span className="blurb">Truss Builder, Critical Path Rush and Beam Optimizer: real code checks, CPM and crashing, ₱ budgets and stars. Plays offline.</span>
-          <span className="meta"><span>{GAMES.filter((g) => g.live).length} live · ★ {stars} / {(LEVELS.length + CPM_LEVELS.length + BEAM_LEVELS.length + QTY_LEVELS.length + SCENES.length) * 3}</span>{gamesOpen > 0 && <span className="nlab">{gamesOpen} in progress</span>}</span>
+          <span className="meta"><span>{GAMES.filter((g) => g.live).length} live · ★ {stars} / {(LEVELS.length + CPM_LEVELS.length + BEAM_LEVELS.length + QTY_LEVELS.length + SCENES.length + PIPE_LEVELS.length) * 3}</span>{gamesOpen > 0 && <span className="nlab">{gamesOpen} in progress</span>}</span>
         </Link>
         <Link href="/estimate/projects" className="tile dark">
           {noQuote > 0 && <span className="nbadge" title={`${noQuote} project(s) without an issued quotation`}>{noQuote}</span>}

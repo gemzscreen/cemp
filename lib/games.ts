@@ -12,8 +12,7 @@ export const GAMES: Game[] = [
     blurb: "Guess the cement, CHB, rebar, tiles or boards for a real job, then see CEMP's estimator working. Ten levels, stars for closeness." },
   { slug: "hazard", name: "Spot the Hazard", icon: "hazard", live: true, href: "/games/hazard",
     blurb: "Tap the unsafe acts and conditions in five site scenes: ladders, trenches, scaffolds, slab edges, fit-out. Each hazard explained with the fix." },
+  { slug: "pipe", name: "Pipe Puzzle", icon: "pipe", live: true, href: "/games/pipe",
+    blurb: "Size the trap arms, branches, stacks and house drain, pick slopes and fittings: pass the plumbing-code sizing rules at the lowest ₱. Five levels." },
   { slug: "splice", name: "Splice Zone", icon: "splice", live: false, blurb: "Place lap splices where the code allows them in beams and columns." },
-  { slug: "pipe", name: "Pipe Puzzle", icon: "pipe", live: false, blurb: "Route supply and drainage lines with the right sizes, slopes and fittings." },
-
-
 ];

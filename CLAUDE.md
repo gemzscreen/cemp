@@ -121,3 +121,8 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 
 ## Phone layout (v2.12.1)
 - `html, body { overflow-x: clip }` stops sideways page scroll (don't switch to `overflow: hidden`, it breaks the sticky header). Mobile `.nav` is fixed at `top: 58px` (header height). Grids holding form controls use `minmax(0, …)`; wide tables go in `.tbl-wrap`. iOS Safari sizes selects wider than Chromium, so test at 360–390 px.
+
+## Pipe Puzzle (v2.13.0)
+- Engine `lib/pipe` (pure): rule tables (FIXTURES, HCAP, VCAP, ARM_MAX), `evaluate` (checks keyed `<element>-trap|arm|dfu|wc|slope|dir|fit` + `fall`), `costOf`, `optimum()` (smallest passing size in flow order; exact because every rule is a lower bound that rises with upstream sizes), `starsOf`/`budgetOf`. Prices `PIPE_PM`/`FIT_PRICE` + `PRICE_NOTE`; rules carry `RULE_NOTE` (UPC numbering, verify against RNPCP).
+- Levels `lib/pipe/levels.ts` (`RAW_LEVELS`; `PIPE_LEVELS` in index adds `best`). Schematic coordinates are hand-placed on an 800-wide canvas; `at` anchors drain labels. New level or rule change: run `npx tsx scripts/pipe-dump.ts | python3 scripts/pipe-check.py` (must show 0 mismatches and OK on every level) and screenshot every level (desktop + 390 px).
+- UI `components/PipePuzzle.tsx` on `/games/pipe?l=N`; runs via `recordRun(run, "pipe")`. The migration must be applied before deploy: one rejected run blocks the whole shared game queue.

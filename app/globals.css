@@ -877,7 +877,7 @@ html[data-theme="dark"] .btn:not(.ghost) { color: #1c2533; }
 html[data-theme="dark"] table th { color: var(--ink); }
 html[data-theme="dark"] .badge { filter: saturate(.9) brightness(.95); }
 /* Drawings, sketches, quotations and diagrams stay on paper: every colour inside them is tuned for a light ground. */
-html[data-theme="dark"] :is(.bo-elev, .bo-sec, .tb-canvas, .cpm-canvas, .dia, .diagram, .sketch, .quote-doc, .katex-display, svg.dg, .hz-scene) {
+html[data-theme="dark"] :is(.bo-elev, .bo-sec, .tb-canvas, .cpm-canvas, .dia, .diagram, .sketch, .quote-doc, .katex-display, svg.dg, .hz-scene, .pp-draw) {
   --ink: #1f2a37; --ink-2: #4b5563; --muted: #6b7280; --card: #ffffff; --line: #e5e0d4; --navy: #1e2b3c; --edge: #1e2b3c; --soft: #f4f6f9;
   color: var(--ink); color-scheme: light;
 }
@@ -955,3 +955,33 @@ html, body { overflow-x: clip; max-width: 100%; }
 /* v2.12.1: blue/orange message text stays readable on the dark safe/avoid backgrounds */
 html[data-theme="dark"] :is(.msg.ok, .conv-result) { color: var(--safe); }
 html[data-theme="dark"] .msg.err { color: var(--avoid); }
+
+/* v2.13.0 Pipe Puzzle */
+.pp-draw { border: 1.5px solid var(--edge); border-radius: 10px; background: #fbfcfe; box-shadow: 3px 3px 0 var(--edge); overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.pp-draw svg { display: block; min-width: 560px; touch-action: manipulation; }
+.pp-hint { margin: .35rem 0 .6rem; }
+.pp-floor { stroke: #c9d3df; stroke-width: 1; stroke-dasharray: 6 5; }
+.pp-pipe { fill: none; stroke: #3b4e66; stroke-linecap: round; stroke-linejoin: round; }
+.pp-pipe.sel { stroke: #1b6fd1; } .pp-pipe.bad { stroke: #d9443a; }
+.pp-hit { fill: none; stroke: transparent; stroke-width: 22; stroke-linecap: round; }
+.pp-tap { cursor: pointer; }
+.pp-vent { stroke: #7d8da3; stroke-width: 2; stroke-dasharray: 4 3; }
+.pp-arrow { fill: #3b4e66; }
+.pp-fx { fill: #ffffff; stroke: #3b4e66; stroke-width: 1.4; } .pp-fx.wc { fill: #eef4fb; }
+.pp-t { font: 600 11px system-ui, sans-serif; fill: #4b5d74; } .pp-t.b { font-weight: 800; fill: #1e2b3c; } .pp-t.s { font-size: 10px; fill: #1b4f8a; font-weight: 700; } .pp-t.f { font-size: 10px; fill: #8a97a8; text-transform: uppercase; letter-spacing: .06em; }
+.pp-rows { display: grid; gap: .4rem; }
+.pp-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 2.2fr) minmax(0, 1.6fr); gap: .6rem; align-items: center; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); scroll-margin: 80px; }
+.pp-row.sel { border-color: #1b6fd1; box-shadow: 0 0 0 1px #1b6fd1; }
+.pp-row.bad { border-color: #d9443a; background: #fff6f5; }
+html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
+.pp-name b { display: block; font-size: .9rem; } .pp-name small { color: var(--muted); font-size: .76rem; }
+.pp-sizes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.pp-opts { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); gap: .4rem; align-items: end; }
+.pp-opts > .bo-chips:only-child { grid-column: 1 / 2; }
+.pp-fit { grid-column: 2; display: flex; flex-direction: column; gap: .15rem; min-width: 0; } .pp-fit small { color: var(--muted); font-size: .7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-chk { padding: .45rem .7rem; } .pp-chk .bo-det { margin: .2rem 0 .1rem; }
+.pp-bad { color: #d9443a !important; }
+@media (max-width: 860px) {
+  .pp-row { grid-template-columns: minmax(0, 1fr); }
+  .pp-opts { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+}
