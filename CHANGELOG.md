@@ -2,6 +2,14 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.13.0: Games - Pipe Puzzle (2026-12-11)
+- **Pipe Puzzle** (`/games/pipe?l=N`, `components/PipePuzzle.tsx`, engine `lib/pipe`, levels `lib/pipe/levels.ts`): size each trap arm and drain (32–150 mm), slope (2% / 1%) and junction fitting (sanitary tee / wye + ⅛ bend) on a schematic; live ₱ meter; "Check against the code" lists failed rules with the clause.
+- Rules (UPC numbering, RNPCP is UPC-based, "verify" in the UI): trap minimums and private DFU (Table 702.1), Table 703.2 horizontal/vertical DFU (1% = 0.8 × horizontal), no WC on ≤ 50 mm, 75 mm ≤ 3 WC horizontal / 4 vertical, no reduction downstream (703), 1% only ≥ 100 mm (708.1), trap arm lengths (Table 1002.2, WC 1.83 m), H→V tee or wye, H→H and V→H wye only (706.2–706.4), level fall limit.
+- Prices: uPVC S-1000 50–150 mm pipe and fittings from the Pakyawan Guide material price list; 32/40 mm and the 50 mm wye indicative.
+- Five levels: T&B, kitchen + laundry (9 DFU > 8 on 50 mm), two-storey with stack, duplex with 0.30 m fall over 24 m (forces 100 mm at 1%), walk-up stack (4 WCs: 75 mm stack OK, 75 mm drain not). Optimum = smallest passing size in flow order (`optimum()`).
+- Verified: `npx tsx scripts/pipe-dump.ts | python3 scripts/pipe-check.py`: independent Python rules agree on 15,000 random and near-optimum designs (checks and cost), and an exhaustive branch-and-bound search finds the same optimum on all five levels (₱1,927 · ₱1,790 · ₱3,224 · ₱6,590 · ₱5,613.33). L1 and L4 hand-checked.
+- Runs: game `pipe`, cost = ₱, weight = m of pipe, max_ratio = failed checks, std = true. Migration `v2_13_0_game_pipe` (check constraint allows `pipe`). Hub section, dashboard star total, `.pp-*` styles, `.pp-draw` in the Night-mode paper-island rule.
+
 ## v2.12.1: Phone menu and Night mode fixes (2026-12-03)
 - iPhone: pages scrolled sideways (Safari sizes the converter's selects/grid wider than Chromium), dragging the open menu off-screen. Now `html, body { overflow-x: clip }` (keeps the sticky header), mobile `.nav` is `position: fixed` under the 58 px header, converter grid uses `minmax(0, …)`, result wraps, table in `.tbl-wrap`.
 - Night mode: `--navy` flips to a light colour, so everything using it on gold or as a background broke. New `--on-gold: #1c2533` for text on gold (10 rules); `.est-hero` uses fixed navy; hamburger bars `#fff`; `.conv-result`, `.msg.ok/.err` use `--safe`/`--avoid` in dark.
