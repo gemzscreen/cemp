@@ -1109,3 +1109,18 @@ html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
 .sa-calc-note { font-size: 8pt; color: #4b5563; }
 .sa-calc-break { break-before: page; }
 .sa-calc svg { background: #fff; border: .5pt solid #d0d7e0; }
+
+/* v2.21.0 (SA-08): steel design checks */
+.sa-steel .sa-show { margin: .2rem 0 .4rem; }
+.sa-ratio { font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; border: 1px solid #2b8a3e; color: #2b8a3e; background: rgba(43, 138, 62, .08); border-radius: 999px; padding: .1rem .55rem; cursor: pointer; white-space: nowrap; }
+.sa-ratio.over { border-color: #c92a2a; color: #c92a2a; background: rgba(201, 42, 42, .08); }
+.sa-steel-more > td { background: var(--paper, transparent); }
+.sa-steel-more .sa-tbl { margin: .3rem 0 .5rem; }
+.sa-steel-steps { margin: .3rem 0 .2rem 1.1rem; padding: 0; font-size: .86rem; line-height: 1.45; }
+.sa-steel-steps li { margin: .15rem 0; }
+.sa-calc .sa-calc-steel ol { margin: 1mm 0 2mm 5mm; padding: 0; font-size: 8pt; line-height: 1.35; }
+.sa-calc .sa-calc-steel h3 { font-size: 9.5pt; margin: 3mm 0 1mm; }
+.sa-calc .sa-over { color: #c92a2a; font-weight: 700; }
+.sa-calc-steelm { break-inside: avoid; margin-top: 8px; }
+.sa-calc-steelm h3 { font-size: 10.5pt; margin: 6px 0 2px; }
+.sa-calc-steelm ol { margin: 0; padding-left: 18px; font-size: 9pt; line-height: 1.35; }

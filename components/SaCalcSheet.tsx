@@ -2,18 +2,21 @@
 // v2.20.0 (SA-07): printed calculation sheet for the Structural Analysis page, A4 portrait.
 // Rendered only while printing (FrameAnalyzer sets `printing`, calls window.print(), and clears it afterwards).
 // Sections: title block, 1 method and units, 2 model (drawing and input tables), 3 load combinations,
-// 4 results for the view picked on the page (drawings of M, V, N and deflection, and the tables).
+// 4 results for the view picked on the page (drawings of M, V, N and deflection, and the tables),
+// 5 steel member checks (v2.21.0, SA-08) when the model has steel library sections.
 import type { SaOk } from "@/lib/sa";
 import { CASE_LABEL, LOAD_CASES, comboText, type Combo, type Env, type LoadCase } from "@/lib/sa/combos";
 import { DIR_LABEL, SUPPORT_LABEL, type UModel } from "@/lib/sa/ui";
 import FrameSvg, { type View } from "@/components/SaFrameSvg";
+import type { MemberDesign } from "@/lib/sa/design";
+import { W_GRADES } from "@/lib/sa/steel";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
 const kN = (n: number) => n / 1000, kNm = (n: number) => n / 1e6;
 
-export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only }: {
+export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only, steel }: {
   name: string; date: string; version: string; model: UModel; ok: SaOk; env: Env | null; label: string;
-  combos: Combo[]; cases: Set<LoadCase>; only: LoadCase | null;
+  combos: Combo[]; cases: Set<LoadCase>; only: LoadCase | null; steel?: MemberDesign[] | null;
 }) {
   const sup = new Set(model.supports.map((s) => s.node));
   const len = (id: string) => {
@@ -139,6 +142,31 @@ export default function SaCalcSheet({ name, date, version, model, ok, env, label
           </>
         )}
       </section>
+      {steel && steel.some((d) => d.best) && (() => {
+        const n = combos.length > 0 ? 5 : 4, checked = steel.filter((d) => d.best), grade = W_GRADES.find((g) => g.key === (model.design?.wGrade ?? "A36"))!;
+        return (
+          <section className="sa-calc-break sa-calc-steel">
+            <h2>{n}. Steel member checks (LRFD)</h2>
+            <p>NSCP 2015 Chapter 5 (AISC 360-10), LRFD, over every LRFD combination. W shapes {grade.name}; tubes and pipes as the Truss Builder catalogue. First-order member forces with B1 for compression members; sway (B2) is not included. Tension rupture uses Ae = 0.85Ag.</p>
+            <table className="sa-calc-tbl">
+              <thead><tr><th>Member</th><th>Section</th><th>K in plane</th><th>Out of plane (m)</th><th>Lb (m)</th><th>Governs</th><th>Ratio</th></tr></thead>
+              <tbody>{steel.map((d) => {
+                if (!d.best) return <tr key={d.id}><td>{d.id}</td><td>{d.secKey ?? "Custom"}</td><td colSpan={5}>Not checked (not a steel library section)</td></tr>;
+                const g = d.best.parts.find((p) => p.key === d.best!.governs)!;
+                return <tr key={d.id}><td>{d.id}</td><td>{d.secKey}</td><td>{f(d.len!.kx, 2)}</td><td>{f(d.len!.Ly / 1000, 2)}</td><td>{d.props?.kind === "W" ? f(d.len!.Lb / 1000, 2) : "–"}</td>
+                  <td>{d.best.combo}, {g.label.toLowerCase()} ({g.clause})</td><td className={d.best.ratio > 1 ? "sa-over" : ""}>{f(d.best.ratio, 3)}{d.best.ratio > 1 ? " NOT OK" : ""}</td></tr>;
+              })}</tbody>
+            </table>
+            {checked.map((d) => (
+              <div key={d.id} className="sa-calc-steelm">
+                <h3>Member {d.id}: {d.secKey}, {d.best!.combo}</h3>
+                <ol>{d.best!.steps.map((t, i) => <li key={i}>{t}</li>)}</ol>
+                {d.best!.warn.length > 0 && <p className="sa-calc-note">{d.best!.warn.join(" ")}</p>}
+              </div>
+            ))}
+          </section>
+        );
+      })()}
       <p className="sa-calc-note">Check results by hand or another program before relying on them for design.</p>
     </article>
   );
