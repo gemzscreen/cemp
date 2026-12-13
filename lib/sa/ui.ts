@@ -3,6 +3,8 @@
 // on the page is a model whose answer has been checked against closed form and numpy.
 import { SA_CASES } from "./cases";
 import type { SaModel, SaMemberLoad } from "./types";
+import type { DesignOpts, Factors, LoadCase } from "./combos";
+import { memberProps, sectionBy } from "./library";
 
 export type SupportKind = "fixed" | "pin" | "rollerY" | "rollerX";
 export const SUPPORT_LABEL: Record<SupportKind, string> = {
@@ -16,11 +18,11 @@ export const DIR_LABEL: Record<LoadDir, string> = {
 export type UNode = { id: string; x: number; y: number };                       // m
 export type UMember = { id: string; a: string; b: string; E: number; A: number; I: number; ra: boolean; rb: boolean; g?: number; sec?: string }; // MPa, mm², ×10⁶ mm⁴, γ kN/m³, library key
 export type USupport = { node: string; kind: SupportKind };
-export type ULoad = { key: string; node: string; Fx: number; Fy: number; Mz: number };   // kN, kN·m
+export type ULoad = { key: string; node: string; Fx: number; Fy: number; Mz: number; lc?: LoadCase };   // kN, kN·m; lc load case (default D)
 export type UMLoad =
-  | { key: string; member: string; kind: "dist"; dir: LoadDir; w1: number; w2: number; from: number; to: number | null } // kN/m, m (to null = end)
-  | { key: string; member: string; kind: "point"; dir: LoadDir; P: number; at: number };                                 // kN, m
-export type UModel = { nodes: UNode[]; members: UMember[]; supports: USupport[]; loads: ULoad[]; mloads: UMLoad[]; selfWeight?: boolean };
+  | { key: string; member: string; kind: "dist"; dir: LoadDir; w1: number; w2: number; from: number; to: number | null; lc?: LoadCase } // kN/m, m (to null = end)
+  | { key: string; member: string; kind: "point"; dir: LoadDir; P: number; at: number; lc?: LoadCase };                                 // kN, m
+export type UModel = { nodes: UNode[]; members: UMember[]; supports: USupport[]; loads: ULoad[]; mloads: UMLoad[]; selfWeight?: boolean; design?: DesignOpts };
 
 export const DEFAULT_SECTION = { E: 200000, A: 5000, I: 100, g: 77 }; // steel, mid-size section (γ kN/m³)
 export const DEFAULT_GAMMA = 77;
@@ -29,26 +31,30 @@ const SUP: Record<SupportKind, { ux?: true; uy?: true; rz?: true }> = {
   fixed: { ux: true, uy: true, rz: true }, pin: { ux: true, uy: true }, rollerY: { uy: true }, rollerX: { ux: true },
 };
 
-export function toEngine(m: UModel): SaModel {
-  const memberLoads: SaMemberLoad[] = m.mloads.map((l) => {
+/** Engine model in N and mm. With `factors`, every load is multiplied by the factor of its load case (self-weight is D)
+ *  and loads whose factor is 0 or missing are left out; without, all loads act at 1.0 (the sum of all cases). */
+export function toEngine(m: UModel, factors?: Factors): SaModel {
+  const fac = (lc?: LoadCase) => (factors ? factors[lc ?? "D"] ?? 0 : 1);
+  const memberLoads: SaMemberLoad[] = m.mloads.filter((l) => fac(l.lc) !== 0).map((l) => {
+    const k = fac(l.lc);
     const axes = l.dir === "gX" || l.dir === "gY" ? "global" : "local";
     const isX = l.dir === "gX" || l.dir === "lx";
-    if (l.kind === "point") return { member: l.member, kind: "point", axes, at: l.at * 1000, ...(isX ? { Px: l.P * 1000 } : { Py: l.P * 1000 }) };
+    if (l.kind === "point") return { member: l.member, kind: "point", axes, at: l.at * 1000, ...(isX ? { Px: k * l.P * 1000 } : { Py: k * l.P * 1000 }) };
     return {
       member: l.member, kind: "dist", axes, from: l.from * 1000, ...(l.to == null ? {} : { to: l.to * 1000 }),
-      ...(isX ? { wx1: l.w1, wx2: l.w2 } : { wy1: l.w1, wy2: l.w2 }),
+      ...(isX ? { wx1: k * l.w1, wx2: k * l.w2 } : { wy1: k * l.w1, wy2: k * l.w2 }),
     };
   });
   // Self-weight: γ (kN/m³) × A (m²) = kN/m = N/mm, downward, per metre of member length.
-  if (m.selfWeight) for (const b of m.members) {
-    const w = -(b.g ?? DEFAULT_GAMMA) * b.A * 1e-6;
+  if (m.selfWeight && fac("D")) for (const b of m.members) {
+    const w = -fac("D") * (b.g ?? DEFAULT_GAMMA) * b.A * 1e-6;
     if (w) memberLoads.push({ member: b.id, kind: "dist", axes: "global", wy1: w, wy2: w });
   }
   return {
     nodes: m.nodes.map((n) => ({ id: n.id, x: n.x * 1000, y: n.y * 1000 })),
     members: m.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I * 1e6, releaseA: b.ra, releaseB: b.rb })),
     supports: m.supports.map((s) => ({ node: s.node, ...SUP[s.kind] })),
-    loads: m.loads.map((l) => ({ node: l.node, Fx: l.Fx * 1000, Fy: l.Fy * 1000, Mz: l.Mz * 1e6 })),
+    loads: m.loads.filter((l) => fac(l.lc) !== 0).map((l) => { const k = fac(l.lc); return { node: l.node, Fx: k * l.Fx * 1000, Fy: k * l.Fy * 1000, Mz: k * l.Mz * 1e6 }; }),
     memberLoads,
   };
 }
@@ -85,9 +91,32 @@ export const EXAMPLES: { id: string; name: string }[] = [
   { id: "three-pinned-portal", name: "Three-pinned portal, UDL" },
   { id: "inclined-gravity", name: "Sloping rafter, vertical load" },
   { id: "pinned-truss", name: "Two-bar truss" },
+  { id: "portal-combos", name: "Portal frame, dead, live and wind (load combinations)" },
 ];
 
+/** A design-style example for SA-06: W sections, self-weight, and loads in three cases. */
+function portalCombos(): UModel {
+  const col = memberProps(sectionBy("W10x33")!), bm = memberProps(sectionBy("W12x35")!);
+  return {
+    nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 0, y: 4 }, { id: "C", x: 6, y: 4 }, { id: "D", x: 6, y: 0 }],
+    members: [
+      { id: "AB", a: "A", b: "B", ...col, ra: false, rb: false },
+      { id: "BC", a: "B", b: "C", ...bm, ra: false, rb: false },
+      { id: "DC", a: "D", b: "C", ...col, ra: false, rb: false },
+    ],
+    supports: [{ node: "A", kind: "fixed" }, { node: "D", kind: "fixed" }],
+    loads: [{ key: "L1", node: "B", Fx: 12, Fy: 0, Mz: 0, lc: "W" }],
+    mloads: [
+      { key: "W1", member: "BC", kind: "dist", dir: "gY", w1: -15, w2: -15, from: 0, to: null },
+      { key: "W2", member: "BC", kind: "dist", dir: "gY", w1: -9, w2: -9, from: 0, to: null, lc: "L" },
+      { key: "W3", member: "BC", kind: "dist", dir: "ly", w1: 4, w2: 4, from: 0, to: null, lc: "W" },
+    ],
+    selfWeight: true,
+  };
+}
+
 export function example(id: string): UModel {
+  if (id === "portal-combos") return portalCombos();
   const c = SA_CASES.find((x) => x.id === id) ?? SA_CASES[0];
   return fromEngine(c.model);
 }
@@ -111,6 +140,7 @@ export function nextMemberId(members: UMember[], a: string, b: string): string {
 export function renameNode(m: UModel, from: string, to: string): UModel {
   const r = (s: string) => (s === from ? to : s);
   return {
+    ...m,
     nodes: m.nodes.map((n) => (n.id === from ? { ...n, id: to } : n)),
     members: m.members.map((b) => ({ ...b, a: r(b.a), b: r(b.b) })),
     supports: m.supports.map((s) => ({ ...s, node: r(s.node) })),
@@ -123,6 +153,7 @@ export function renameNode(m: UModel, from: string, to: string): UModel {
 export function removeNode(m: UModel, id: string): UModel {
   const gone = new Set(m.members.filter((b) => b.a === id || b.b === id).map((b) => b.id));
   return {
+    ...m,
     nodes: m.nodes.filter((n) => n.id !== id),
     members: m.members.filter((b) => !gone.has(b.id)),
     supports: m.supports.filter((s) => s.node !== id),

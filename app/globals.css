@@ -1065,3 +1065,12 @@ html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
 .sa-sec { max-width: 11rem; }
 .sa-sw { display: flex; align-items: center; gap: .45rem; font-size: .9rem; margin: .2rem 0 .6rem; flex-wrap: wrap; }
 .sa-sw small { color: var(--muted); }
+
+/* v2.19.0 Structural Analysis: load cases and combinations */
+.sa-show { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .5rem 0; font-size: .9rem; }
+.sa-show select { max-width: 100%; min-width: 0; flex: 1 1 16rem; }
+.sa-lc { width: 4rem; }
+.sa-by { display: inline-block; opacity: .65; font-size: .75em; white-space: nowrap; }
+.sa-design { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; margin: .25rem 0 .5rem; }
+.sa-design label { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.sa-dg.env1 { opacity: .55; }

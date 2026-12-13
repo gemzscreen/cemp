@@ -5,6 +5,7 @@
 // - File: .json download/upload, the portable copy.
 import { createClient } from "@/lib/supabase/client";
 import type { UModel } from "./ui";
+import { LOAD_CASES, type LoadCase } from "./combos";
 
 export const FORMAT = "cemp-sa/1";
 export type SavedModel = { id: string; name: string; model: UModel; updated: string; where: "device" | "account" };
@@ -26,19 +27,22 @@ export function parseModel(x: unknown): UModel | null {
   if (!m.loads.every((l) => str(l.node) && num(l.Fx) && num(l.Fy) && num(l.Mz))) return null;
   if (!m.mloads.every((l) => str(l.member) && (l.kind === "dist" ? num(l.w1) && num(l.w2) && num(l.from) : l.kind === "point" && num(l.P) && num(l.at)))) return null;
   if (m.nodes.length > 400 || m.members.length > 800) return null;
+  const lc = (v: unknown) => (LOAD_CASES.includes(v as LoadCase) && v !== "D" ? { lc: v as LoadCase } : {});
+  const d = m.design as { f1?: unknown; reverse?: unknown } | undefined;
   return {
     ...(m.selfWeight === true ? { selfWeight: true } : {}),
+    ...(d && typeof d === "object" ? { design: { f1: d.f1 === 1 ? 1 : 0.5, reverse: d.reverse !== false } } : {}),
     nodes: m.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y })),
     members: m.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I, ra: !!b.ra, rb: !!b.rb,
       ...(num(b.g) && (b.g as number) >= 0 ? { g: b.g } : {}), ...(typeof b.sec === "string" && b.sec.length <= 40 ? { sec: b.sec } : {}) })),
     supports: m.supports.map((s) => ({ node: s.node, kind: s.kind })),
-    loads: m.loads.map((l, i) => ({ key: typeof l.key === "string" ? l.key : `L${i + 1}`, node: l.node, Fx: l.Fx, Fy: l.Fy, Mz: l.Mz })),
+    loads: m.loads.map((l, i) => ({ key: typeof l.key === "string" ? l.key : `L${i + 1}`, node: l.node, Fx: l.Fx, Fy: l.Fy, Mz: l.Mz, ...lc(l.lc) })),
     mloads: m.mloads.map((l, i) => {
       const key = typeof l.key === "string" ? l.key : `W${i + 1}`;
       const dir = ["gY", "gX", "ly", "lx"].includes(l.dir) ? l.dir : "gY";
       return l.kind === "dist"
-        ? { key, member: l.member, kind: "dist" as const, dir, w1: l.w1, w2: l.w2, from: l.from, to: typeof l.to === "number" ? l.to : null }
-        : { key, member: l.member, kind: "point" as const, dir, P: l.P, at: l.at };
+        ? { key, member: l.member, kind: "dist" as const, dir, w1: l.w1, w2: l.w2, from: l.from, to: typeof l.to === "number" ? l.to : null, ...lc(l.lc) }
+        : { key, member: l.member, kind: "point" as const, dir, P: l.P, at: l.at, ...lc(l.lc) };
     }),
   };
 }
