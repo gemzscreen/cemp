@@ -5,8 +5,8 @@
 // 4 results for the view picked on the page (drawings of M, V, N and deflection, and the tables),
 // 5 steel member checks (v2.21.0, SA-08) when the model has steel library sections,
 // 6 RC beam design (v2.22.0, SA-09) when it has RC rectangles, 7 RC column design (v2.23.0, SA-10)
-// 8 second-order (P-Δ) analysis and buckling (v2.24.0, SA-11) and 9 modal analysis (v2.25.0, SA-12) when those
-// panels are on (numbers close up when a section is missing).
+// 8 second-order (P-Δ) analysis and buckling (v2.24.0, SA-11), 9 modal analysis (v2.25.0, SA-12) and 10 seismic
+// forces, NSCP 208 (v2.26.0, SA-13) when those panels are on (numbers close up when a section is missing).
 import type { SaOk } from "@/lib/sa";
 import { CASE_LABEL, LOAD_CASES, comboText, type Combo, type Env, type LoadCase } from "@/lib/sa/combos";
 import { DIR_LABEL, SUPPORT_LABEL, type UModel } from "@/lib/sa/ui";
@@ -17,14 +17,16 @@ import { BuckleSvg } from "@/components/SaSecondOrder";
 import type { SecondRun } from "@/lib/sa/second";
 import { G_MM, type Modal } from "@/lib/sa/modal";
 import { ModalTable } from "@/components/SaModal";
+import { SeisTable, seisSteps } from "@/components/SaSeismic";
+import type { Seis, SeisOpts } from "@/lib/sa/seismic";
 import { W_GRADES } from "@/lib/sa/steel";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
 const kN = (n: number) => n / 1000, kNm = (n: number) => n / 1e6;
 
-export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only, steel, rc, cols, second, secondUsed, secondReduce, modal, modalL }: {
+export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only, steel, rc, cols, second, secondUsed, secondReduce, modal, modalL, seis, seisOpts }: {
   name: string; date: string; version: string; model: UModel; ok: SaOk; env: Env | null; label: string;
-  combos: Combo[]; cases: Set<LoadCase>; only: LoadCase | null; steel?: MemberDesign[] | null; rc?: RcDesign[] | null; cols?: ColDesign[] | null; second?: SecondRun[] | null; secondUsed?: boolean; secondReduce?: boolean; modal?: Modal | null; modalL?: number;
+  combos: Combo[]; cases: Set<LoadCase>; only: LoadCase | null; steel?: MemberDesign[] | null; rc?: RcDesign[] | null; cols?: ColDesign[] | null; second?: SecondRun[] | null; secondUsed?: boolean; secondReduce?: boolean; modal?: Modal | null; modalL?: number; seis?: Seis | null; seisOpts?: SeisOpts;
 }) {
   const sup = new Set(model.supports.map((s) => s.node));
   const len = (id: string) => {
@@ -252,6 +254,17 @@ export default function SaCalcSheet({ name, date, version, model, ok, env, label
             <p>Free vibration K φ = ω² M φ, each member split into 4 elements. Mass: member self-weight as a consistent mass along each member, plus the downward part of the dead loads{modalL ? ` and ${f(modalL * 100, 0)} % of the live loads` : ""} as weight ÷ g where they act. Total mass {f(modal.total, 3)} t (weight {f((modal.total * G_MM) / 1000, 1)} kN); mass free to move {f(modal.massX, 3)} t in X and {f(modal.massY, 3)} t in Y. The effective modal mass of each mode is (φᵀMr)² / (φᵀMφ) as a share of that.</p>
             <ModalTable res={modal} className="sa-calc-tbl" />
             <div className="sa-calc-steelm"><h3>Mode 1, T = {f(modal.modes[0].T, 4)} s</h3><BuckleSvg model={model} mode={modal.modes[0].shape} width={300} height={200} label={`Mode 1, T = ${f(modal.modes[0].T, 4)} s`} /></div>
+          </section>
+        );
+      })()}
+      {seis && seis.ok && seisOpts && (() => {
+        const n = (combos.length > 0 ? 5 : 4) + (steel && steel.some((d) => d.best) ? 1 : 0) + (rc && rc.length > 0 ? 1 : 0) + (cols && cols.length > 0 ? 1 : 0) + (second && second.length > 0 ? 1 : 0) + (modal && modal.ok ? 1 : 0);
+        return (
+          <section className="sa-calc-break sa-calc-steel">
+            <h2>{n}. Seismic lateral forces (NSCP 2015 Section 208, static force procedure)</h2>
+            <ol>{seisSteps(seis, seisOpts).map((t, i) => <li key={i}>{t}</li>)}</ol>
+            <SeisTable s={seis} className="sa-calc-tbl" />
+            <p>Forces act in +X; the combinations with E also take them reversed. Accidental torsion, ρ and Ev are not included.</p>
           </section>
         );
       })()}
