@@ -2,6 +2,12 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.20.0: Structural Analysis SA-07 - Excel export and calculation sheet (2026-12-13)
+- **Download Excel** (`lib/sa/xlsx.ts`, exceljs loaded on demand): sheets Summary, Nodes, Members, Supports, Loads, Case reactions, Combinations, Results and Diagrams (or Envelope stations). Member length, self-weight per metre and weight, load resultants and every combination reaction are live formulas; combination factors are blue input cells, so changing one updates its reactions. Case reactions, results and diagram stations are solver values. A4 page setup and a footer on every sheet.
+- **Print calculation sheet** (`components/SaCalcSheet.tsx`): A4 portrait, title block (name, date, blank Prepared by and Checked by, CEMP version), 1 Method and units, 2 Model (drawing, nodes and supports, members, loads, cases), 3 Load combinations, 4 Results for the view picked on the page (M, V, N figures, deflection for a single result, reactions, movements, member forces or envelope tables with the governing combination).
+- The frame drawing moved to `components/SaFrameSvg.tsx` so the page and the sheet draw the same picture.
+- Verified: `npx tsx scripts/sa-xlsx-check.ts` ALL PASS: LibreOffice recalculates the workbook and every formula matches the app (lengths, weights, resultants, 120 combination reactions, worst 7.8e-14). `scripts/sa-print-check.py` ALL PASS: four sheets (beam, portal LRFD 2, portal envelope, 4-bay 2-storey frame) render on A4 with nothing past the margins and no figure split across pages.
+
 ## v2.19.0: Structural Analysis SA-06 - load cases, combinations, envelopes (2026-12-13)
 - **Load cases**: node and member loads carry `lc` (D, L, Lr, W, E; missing = D); self-weight is D. A Case column in both load tables; the Model view labels each load with its case and, when one case is shown, draws only that case.
 - **Combinations** (`lib/sa/combos.ts`): NSCP 2015 Sec. 203.3.1 LRFD 1 to 7 and Sec. 203.4.1 ASD 1 to 8 with F, H, T, R = 0; f₁ = 0.5 or 1.0; W and E also reversed (option, on by default); combinations identical for the cases present are dropped. Model setting `design: { f1, reverse }`, kept in saves and files.

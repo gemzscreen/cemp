@@ -1,0 +1,145 @@
+"use client";
+// v2.20.0 (SA-07): printed calculation sheet for the Structural Analysis page, A4 portrait.
+// Rendered only while printing (FrameAnalyzer sets `printing`, calls window.print(), and clears it afterwards).
+// Sections: title block, 1 method and units, 2 model (drawing and input tables), 3 load combinations,
+// 4 results for the view picked on the page (drawings of M, V, N and deflection, and the tables).
+import type { SaOk } from "@/lib/sa";
+import { CASE_LABEL, LOAD_CASES, comboText, type Combo, type Env, type LoadCase } from "@/lib/sa/combos";
+import { DIR_LABEL, SUPPORT_LABEL, type UModel } from "@/lib/sa/ui";
+import FrameSvg, { type View } from "@/components/SaFrameSvg";
+
+const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
+const kN = (n: number) => n / 1000, kNm = (n: number) => n / 1e6;
+
+export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only }: {
+  name: string; date: string; version: string; model: UModel; ok: SaOk; env: Env | null; label: string;
+  combos: Combo[]; cases: Set<LoadCase>; only: LoadCase | null;
+}) {
+  const sup = new Set(model.supports.map((s) => s.node));
+  const len = (id: string) => {
+    const b = model.members.find((x) => x.id === id), A = b && model.nodes.find((n) => n.id === b.a), B = b && model.nodes.find((n) => n.id === b.b);
+    return A && B ? Math.hypot(B.x - A.x, B.y - A.y) : 0;
+  };
+  const views: View[] = env ? ["M", "V", "N"] : ["M", "V", "N", "defl"];
+  const title: Record<View, string> = { model: "Model", M: "Bending moment (kN·m)", V: "Shear force (kN)", N: "Axial force (kN)", defl: "Deflected shape" };
+  return (
+    <article className="sa-calc">
+      <header className="sa-calc-head">
+        <div>
+          <h1>{name || "Untitled frame"}</h1>
+          <p>Structural analysis calculation sheet · 2D frame, stiffness method</p>
+        </div>
+        <table>
+          <tbody>
+            <tr><th>Date</th><td>{date}</td></tr>
+            <tr><th>Prepared by</th><td className="sa-calc-line" /></tr>
+            <tr><th>Checked by</th><td className="sa-calc-line" /></tr>
+            <tr><th>Program</th><td>CEMP {version}</td></tr>
+          </tbody>
+        </table>
+      </header>
+
+      <section>
+        <h2>1. Method and units</h2>
+        <p>Linear elastic, first-order analysis by the direct stiffness method; small deflections, shear deformation ignored. Units: m, kN, kN/m, kN·m; E in MPa, A in mm², I in ×10⁶ mm⁴. Axes x right, y up, moments counterclockwise positive. Member forces: N tension positive, M sagging positive, moment drawn on the tension side.{model.selfWeight ? " Self-weight γ·A is included in dead load D." : ""}</p>
+      </section>
+
+      <section>
+        <h2>2. Model</h2>
+        <div className="sa-calc-fig"><FrameSvg model={model} ok={null} env={null} view="model" only={only} cases={cases} /></div>
+        <div className="sa-calc-cols">
+          <table className="sa-calc-tbl"><caption>Nodes</caption>
+            <thead><tr><th>Node</th><th>x (m)</th><th>y (m)</th><th>Support</th></tr></thead>
+            <tbody>{model.nodes.map((n) => { const s = model.supports.find((q) => q.node === n.id); return <tr key={n.id}><td>{n.id}</td><td>{f(n.x, 3)}</td><td>{f(n.y, 3)}</td><td>{s ? SUPPORT_LABEL[s.kind] : ""}</td></tr>; })}</tbody>
+          </table>
+        </div>
+        <table className="sa-calc-tbl"><caption>Members</caption>
+          <thead><tr><th>Member</th><th>Nodes</th><th>Section</th><th>L (m)</th><th>E (MPa)</th><th>A (mm²)</th><th>I (×10⁶ mm⁴)</th><th>γ (kN/m³)</th><th>Pins</th></tr></thead>
+          <tbody>{model.members.map((b) => (
+            <tr key={b.id}><td>{b.id}</td><td>{b.a}–{b.b}</td><td>{b.sec ?? "Custom"}</td><td>{f(len(b.id), 3)}</td><td>{f(b.E, 0)}</td><td>{f(b.A, 0)}</td><td>{f(b.I, 3)}</td><td>{f(b.g ?? 77, 1)}</td>
+              <td>{[b.ra && "start", b.rb && "end"].filter(Boolean).join(", ")}</td></tr>))}</tbody>
+        </table>
+        {(model.loads.length > 0 || model.mloads.length > 0) && (
+          <table className="sa-calc-tbl"><caption>Loads, service level</caption>
+            <thead><tr><th>Case</th><th>On</th><th>Type</th><th>Direction</th><th>Value</th><th>Where (m)</th></tr></thead>
+            <tbody>
+              {model.loads.map((l) => <tr key={l.key}><td>{l.lc ?? "D"}</td><td>Node {l.node}</td><td>Joint</td><td>Global</td>
+                <td>{[l.Fx && `Fx ${f(l.Fx)} kN`, l.Fy && `Fy ${f(l.Fy)} kN`, l.Mz && `Mz ${f(l.Mz)} kN·m`].filter(Boolean).join(", ") || "0"}</td><td /></tr>)}
+              {model.mloads.map((l) => <tr key={l.key}><td>{l.lc ?? "D"}</td><td>Member {l.member}</td><td>{l.kind === "point" ? "Point" : "Distributed"}</td><td>{DIR_LABEL[l.dir]}</td>
+                <td>{l.kind === "point" ? `${f(l.P)} kN` : l.w1 === l.w2 ? `${f(l.w1)} kN/m` : `${f(l.w1)} → ${f(l.w2)} kN/m`}</td>
+                <td>{l.kind === "point" ? `at ${f(l.at)}` : `${f(l.from)} to ${f(l.to ?? len(l.member))}`}</td></tr>)}
+            </tbody>
+          </table>)}
+        {cases.size > 0 && <p className="sa-calc-note">Load cases: {LOAD_CASES.filter((k) => cases.has(k)).map((k) => CASE_LABEL[k]).join("; ")}.</p>}
+      </section>
+
+      {combos.length > 0 && (
+        <section>
+          <h2>3. Load combinations</h2>
+          <p>NSCP 2015 basic combinations, Sec. 203.3.1 (LRFD) and Sec. 203.4.1 (ASD), with F, H, T and R taken as zero. Combinations identical for these loads are listed once.</p>
+          <table className="sa-calc-tbl sa-calc-combos">
+            <tbody>{combos.map((c) => <tr key={c.id}><td>{c.name}</td><td>{comboText(c, cases)}</td></tr>)}</tbody>
+          </table>
+        </section>
+      )}
+
+      <section className="sa-calc-break">
+        <h2>{combos.length > 0 ? 4 : 3}. Results: {label}</h2>
+        <div className="sa-calc-figs">
+          {views.map((v) => (
+            <figure key={v} className="sa-calc-fig"><figcaption>{title[v]}</figcaption>
+              <FrameSvg model={model} ok={ok} env={env} view={v} only={only} cases={cases} caption={(n) => n} /></figure>))}
+        </div>
+        {env ? (
+          <>
+            <table className="sa-calc-tbl"><caption>Reactions, min and max</caption>
+              <thead><tr><th>Node</th><th>Rx (kN)</th><th>Ry (kN)</th><th>Mz (kN·m)</th></tr></thead>
+              <tbody>{model.nodes.filter((n) => sup.has(n.id)).map((n) => {
+                const r = env.reactions[n.id]; if (!r) return null;
+                const c = (p: typeof r.Rx, k: (v: number) => number) => <td>{f(k(p[0].v))} <small>{p[0].by}</small><br />{f(k(p[1].v))} <small>{p[1].by}</small></td>;
+                return <tr key={n.id}><td>{n.id}</td>{c(r.Rx, kN)}{c(r.Ry, kN)}{c(r.Mz, kNm)}</tr>;
+              })}</tbody></table>
+            <table className="sa-calc-tbl"><caption>Member design values</caption>
+              <thead><tr><th>Member</th><th>M+ (kN·m)</th><th>M− (kN·m)</th><th>|V| max (kN)</th><th>N tension (kN)</th><th>N comp. (kN)</th></tr></thead>
+              <tbody>{model.members.map((b) => {
+                const e = env.members[b.id]; if (!e) return null; const x = e.ext;
+                return <tr key={b.id}><td>{b.id}</td>
+                  <td>{x.Mmax.v > 1 ? <>{f(kNm(x.Mmax.v))} <small>{x.Mmax.by}</small></> : "–"}</td>
+                  <td>{x.Mmin.v < -1 ? <>{f(kNm(x.Mmin.v))} <small>{x.Mmin.by}</small></> : "–"}</td>
+                  <td>{f(kN(Math.abs(x.Vabs.v)))} <small>{x.Vabs.by}</small></td>
+                  <td>{x.Nmax.v > 1 ? <>{f(kN(x.Nmax.v))} <small>{x.Nmax.by}</small></> : "–"}</td>
+                  <td>{x.Nmin.v < -1 ? <>{f(kN(x.Nmin.v))} <small>{x.Nmin.by}</small></> : "–"}</td></tr>;
+              })}</tbody></table>
+          </>
+        ) : (
+          <>
+            <div className="sa-calc-cols">
+              <table className="sa-calc-tbl"><caption>Reactions</caption>
+                <thead><tr><th>Node</th><th>Rx (kN)</th><th>Ry (kN)</th><th>Mz (kN·m)</th></tr></thead>
+                <tbody>{model.nodes.filter((n) => sup.has(n.id)).map((n) => { const r = ok.reactions[n.id] ?? { Rx: 0, Ry: 0, Mz: 0 }; return <tr key={n.id}><td>{n.id}</td><td>{f(kN(r.Rx))}</td><td>{f(kN(r.Ry))}</td><td>{f(kNm(r.Mz))}</td></tr>; })}</tbody>
+              </table>
+              <table className="sa-calc-tbl"><caption>Node movements</caption>
+                <thead><tr><th>Node</th><th>ux (mm)</th><th>uy (mm)</th><th>rz (×10⁻³ rad)</th></tr></thead>
+                <tbody>{model.nodes.map((n) => { const d = ok.disp[n.id]; return <tr key={n.id}><td>{n.id}</td><td>{f(d.ux, 3)}</td><td>{f(d.uy, 3)}</td><td>{ok.hinged.includes(n.id) ? "hinge" : f(d.rz * 1000, 3)}</td></tr>; })}</tbody>
+              </table>
+            </div>
+            <table className="sa-calc-tbl"><caption>Member forces</caption>
+              <thead><tr><th>Member</th><th>N (kN)</th><th>|V| max (kN)</th><th>M+ (kN·m)</th><th>M− (kN·m)</th><th>Deflection (mm)</th></tr></thead>
+              <tbody>{model.members.map((b) => {
+                const r = ok.members[b.id]; if (!r) return null; const d = r.diagram;
+                const v = Math.abs(d.max.v[0]) > Math.abs(d.max.v[1]) ? d.max.v[0] : d.max.v[1];
+                return <tr key={b.id}><td>{b.id}</td>
+                  <td>{Math.abs(d.max.N[0] - d.max.N[1]) < 1e-6 ? f(kN(d.max.N[0])) : `${f(kN(d.max.N[0]))} to ${f(kN(d.max.N[1]))}`}</td>
+                  <td>{f(kN(Math.max(Math.abs(d.max.V[0]), Math.abs(d.max.V[1]))))}</td>
+                  <td>{d.max.M[1] > 1 ? `${f(kNm(d.max.M[1]))} @ ${f(d.at.Mmax / 1000)} m` : "–"}</td>
+                  <td>{d.max.M[0] < -1 ? `${f(kNm(d.max.M[0]))} @ ${f(d.at.Mmin / 1000)} m` : "–"}</td>
+                  <td>{f(v, 3)}</td></tr>;
+              })}</tbody></table>
+            <p className="sa-calc-note">Equilibrium check: Σ loads + Σ reactions = {f(kN(ok.residual[0]), 6)} kN, {f(kN(ok.residual[1]), 6)} kN, {f(kNm(ok.residual[2]), 6)} kN·m.</p>
+          </>
+        )}
+      </section>
+      <p className="sa-calc-note">Check results by hand or another program before relying on them for design.</p>
+    </article>
+  );
+}

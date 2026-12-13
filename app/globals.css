@@ -995,7 +995,7 @@ html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
 .sa-views .chip:disabled { opacity: .45; cursor: not-allowed; }
 .sa-canvas { position: relative; border: 1.5px solid var(--edge); border-radius: 12px; overflow: hidden; background: #fbfcfe; box-shadow: 3px 3px 0 var(--edge); color: #0a1524; }
 .sa-canvas svg { display: block; width: 100%; height: auto; max-height: 64vh; user-select: none; -webkit-user-select: none; }
-.sa-canvas svg text { font: 600 12px/1 system-ui, sans-serif; fill: #0a1524; }
+:is(.sa-canvas, .sa-calc) svg text { font: 600 12px/1 system-ui, sans-serif; fill: #0a1524; }
 .sa-mem line { stroke: #1f3a5c; stroke-width: 3.5; stroke-linecap: round; }
 .sa-mem.ghost line { stroke: #9fb0c4; stroke-width: 2; stroke-dasharray: 5 4; }
 .sa-mem.on line { stroke: #d9480f; }
@@ -1012,12 +1012,12 @@ html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
 .sa-load path { fill: #c92a2a; }
 .sa-load.thin line { stroke-width: 1.4; }
 .sa-load-line { fill: none; stroke: #c92a2a; stroke-width: 1.4; }
-.sa-canvas svg text.sa-lt { fill: #c92a2a; font-size: 11px; }
+:is(.sa-canvas, .sa-calc) svg text.sa-lt { fill: #c92a2a; font-size: 11px; }
 .sa-dg { stroke-width: 1.5; }
 .sa-dg.M { fill: rgba(25, 113, 194, .18); stroke: #1971c2; }
 .sa-dg.V { fill: rgba(47, 158, 68, .18); stroke: #2f9e44; }
 .sa-dg.N { fill: rgba(156, 54, 181, .16); stroke: #9c36b5; }
-.sa-canvas svg text.sa-dt { font-size: 11px; fill: #0a1524; paint-order: stroke; stroke: #fbfcfe; stroke-width: 3px; }
+:is(.sa-canvas, .sa-calc) svg text.sa-dt { font-size: 11px; fill: #0a1524; paint-order: stroke; stroke: #fbfcfe; stroke-width: 3px; }
 .sa-defl { fill: none; stroke: #d9480f; stroke-width: 2.5; }
 .sa-err { color: #c92a2a; font-weight: 600; }
 .sa-results { margin: 1rem 0; display: grid; gap: .8rem; }
@@ -1074,3 +1074,38 @@ html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
 .sa-design { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; margin: .25rem 0 .5rem; }
 .sa-design label { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .sa-dg.env1 { opacity: .55; }
+
+/* v2.20.0 Structural Analysis: printed calculation sheet (A4 portrait) */
+.sa-calc-wrap { display: none; }
+@media print {
+  .sa-printing > :not(.sa-calc-wrap) { display: none !important; }
+  .sa-printing .sa-calc-wrap { display: block; }
+  body:has(.sa-printing) footer.foot { display: none !important; }
+  @page { size: A4 portrait; margin: 14mm 12mm; }
+}
+.sa-calc { color: #111; font-size: 9pt; line-height: 1.35; max-width: 186mm; }
+.sa-calc h1 { font-size: 14pt; margin: 0; color: #1e2a3a; }
+.sa-calc h2 { font-size: 10.5pt; margin: 9pt 0 4pt; padding-bottom: 2pt; border-bottom: 1.5pt solid #1e2a3a; color: #1e2a3a; break-after: avoid; }
+.sa-calc p { margin: 0 0 5pt; }
+.sa-calc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10mm; padding: 0 0 5pt; border-bottom: 3pt solid #1e2a3a; }
+.sa-calc-head p { color: #4b5563; margin: 2pt 0 0; }
+.sa-calc-head table { border-collapse: collapse; font-size: 8.5pt; }
+.sa-calc-head th { text-align: left; font-weight: 600; padding: 1pt 6pt 1pt 0; color: #4b5563; }
+.sa-calc-head td { min-width: 42mm; padding: 1pt 0; }
+.sa-calc-head td.sa-calc-line { border-bottom: .6pt solid #333; height: 12pt; }
+.sa-calc-tbl { width: 100%; border-collapse: collapse; margin: 0 0 6pt; font-size: 8.5pt; break-inside: avoid; }
+.sa-calc-tbl caption { text-align: left; font-weight: 600; padding: 2pt 0; caption-side: top; }
+.sa-calc-tbl th { background: #1e2a3a; color: #fff; font-weight: 600; text-align: left; padding: 2pt 4pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sa-calc-tbl td { border-bottom: .5pt solid #d0d7e0; padding: 2pt 4pt; vertical-align: top; }
+.sa-calc-tbl small { color: #6b7280; font-size: 7pt; }
+.sa-calc-combos td:first-child { width: 28mm; font-weight: 600; }
+.sa-calc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.sa-calc-figs { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 6mm; }
+.sa-calc-fig { margin: 0 0 4pt; break-inside: avoid; }
+.sa-calc-fig svg { width: 100%; height: auto; max-height: 75mm; display: block; }
+.sa-calc-figs .sa-calc-fig svg { max-height: 55mm; }
+.sa-calc-fig figcaption { font-weight: 600; font-size: 8.5pt; }
+.sa-calc-fig .tb-hint { font-size: 7pt; color: #6b7280; }
+.sa-calc-note { font-size: 8pt; color: #4b5563; }
+.sa-calc-break { break-before: page; }
+.sa-calc svg { background: #fff; border: .5pt solid #d0d7e0; }
