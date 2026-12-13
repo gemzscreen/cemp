@@ -2,6 +2,14 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.25.0: Structural Analysis SA-12 - modal analysis (2026-12-13)
+
+- Modal panel on `/analysis` (off until switched on): natural periods, frequencies and mode shapes from K φ = ω² M φ, with each member split into 4 elements, solved with the eigen solver from v2.24.0 (no new package).
+- Effective modal mass in X and Y for each mode, with running totals (marked when they reach 90 %), participation factors, total mass and weight.
+- Mass source: member self-weight as a consistent mass (on when the model includes self-weight; can be switched), the downward part of all D loads, and a chosen share of L. Other loads are lumped by statics to the ends of the element they sit on.
+- The printed calculation sheet adds a modal analysis section with the table and the first mode shape.
+- Checks: `scripts/sa-modal-check.ts` (cantilever bending and axial modes, simply supported beam, mid-span mass, 2, 3 and 5 storey shear buildings with their effective masses, mass bookkeeping) and `scripts/sa-modal-check.py` (an independent numpy recalculation).
+
 ## v2.24.0: Structural Analysis SA-11 - P-Δ analysis and buckling (2026-12-13)
 
 - Second-order panel on `/analysis` (off until switched on): P-Δ analysis of every LRFD combination with the consistent geometric stiffness, iterated until the axial forces settle (tolerance 1e-7, at most 50 solves), and the elastic buckling load factor λ with 4 elements per member and the first buckled shape.

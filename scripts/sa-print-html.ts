@@ -9,6 +9,7 @@ import { analyse, type SaOk } from "@/lib/sa";
 import { combosFor, envelope, presentCases, solveCombos } from "@/lib/sa/combos";
 import { colChecks, rcChecks, steelChecks } from "@/lib/sa/design";
 import { solveSecond } from "@/lib/sa/second";
+import { modalOf } from "@/lib/sa/modal";
 import { example, toEngine, type UModel } from "@/lib/sa/ui";
 
 const out = process.argv[2] ?? "/tmp/sa-print";
@@ -39,11 +40,12 @@ for (const [file, model, what] of jobs) {
   const ok = analyse(toEngine(model, what === "U2" ? c2?.f : undefined)) as SaOk;
   const env = what === "env" ? envelope(solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null;
   const sheet = renderToStaticMarkup(createElement(SaCalcSheet, {
-    name: file, date: "13 December 2026", version: "v2.24.0", model, ok, env, combos, cases, only: null,
+    name: file, date: "13 December 2026", version: "v2.25.0", model, ok, env, combos, cases, only: null,
     steel: file.startsWith("portal") ? steelChecks(model, solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null,
     rc: file.startsWith("rc-") ? rcChecks(model, solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null,
     cols: file.startsWith("rc-") ? colChecks(model, solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null,
     second: file === "portal-envelope" || file.startsWith("rc-") ? solveSecond(model, combos.filter((c) => c.method === "LRFD"), true) : null, secondReduce: true,
+    modal: file.startsWith("rc-") || file.startsWith("frame-") ? modalOf(model, { selfWeight: true, factors: { D: 1, L: 0.25 } }, 6) : null, modalL: 0.25,
     label: what === "env" ? "LRFD envelope" : what === "U2" ? "LRFD 2" : "All loads together, unfactored",
   }));
   writeFileSync(join(out, `${file}.html`), `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div class="sa sa-printing"><div class="sa-calc-wrap">${sheet}</div></div></body></html>`);
