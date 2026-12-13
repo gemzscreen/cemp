@@ -2,6 +2,14 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.27.0: Structural Analysis SA-14 - influence lines (2026-12-13)
+
+- Influence lines panel on `/analysis` (off until switched on): a 1 kN global downward load moves along the load path (the members closer to horizontal by default; any members can be picked) and the frame is solved for each position.
+- Responses: a support reaction (Rx, Ry, Mz), a member's N, V or M at a section (share of its length), or a node's ux or uy. A load exactly at the section counts as just left of it, and the line shows both values there.
+- Each path member is sampled at the ends and midpoints of 12 intervals (plus the section), with areas by Simpson's rule split into positive and negative parts. The panel gives the largest and smallest ordinates with their positions and the areas, for a moving point load and a patterned uniform load.
+- Not in the calculation sheet or the print yet; settings are not saved.
+- Checks: `scripts/sa-influence-check.ts` (simple, two-span and cantilever closed forms, Maxwell–Betti, the V jump, areas against direct full-UDL analyses on beams and a portal, refusals).
+
 ## v2.26.0: Structural Analysis SA-13 - NSCP 208 seismic forces (2026-12-13)
 
 - Seismic panel on `/analysis` (off until switched on): NSCP 2015 Section 208 static force procedure. Zone 2 or 4, soil SA to SE, source type and distance (Na, Nv interpolated), occupancy (I), and RC or steel moment frame (R, Ct) or a custom R and Ct.

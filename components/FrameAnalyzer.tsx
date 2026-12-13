@@ -15,6 +15,7 @@ import SaSecondOrder from "@/components/SaSecondOrder";
 import SaModal, { type ModalUi } from "@/components/SaModal";
 import { modalOf } from "@/lib/sa/modal";
 import SaSeismic from "@/components/SaSeismic";
+import SaInfluence from "@/components/SaInfluence";
 import { defaultSeis, seismic, withSeismic, type SeisOpts } from "@/lib/sa/seismic";
 import { solveSecond } from "@/lib/sa/second";
 import { steelProps } from "@/lib/sa/steel";
@@ -315,6 +316,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         <SaModal model={model} ui={mo} setUi={setMo} res={modalRes} />
         <SaSeismic o={eq.o} setO={(o) => setEq((v) => ({ ...v, o }))} open={eq.open} setOpen={(open) => setEq((v) => ({ ...v, open }))} res={seisRes} applied={seisApplied}
           apply={() => { if (seisRes?.ok) upd((m) => withSeismic(m, seisRes)); }} />
+        <SaInfluence model={engineModel} />
       </>)}
 
       {hasSteel && (

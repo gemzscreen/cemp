@@ -95,6 +95,7 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v2.24.0 | Structural Analysis SA-11: P-Δ analysis and buckling load factor ✅ |
 | v2.25.0 | Structural Analysis SA-12: modal analysis, periods and effective modal mass ✅ |
 | v2.26.0 | Structural Analysis SA-13: NSCP 2015 Section 208 static seismic forces ✅ |
+| v2.27.0 | Structural Analysis SA-14: influence lines ✅ |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |
