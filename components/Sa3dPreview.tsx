@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { analyse3, type Sa3MemberForces } from "@/lib/sa";
 import { CASE_LABEL, comboText, LOAD_CASES } from "@/lib/sa/combos";
-import { cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3 } from "@/lib/sa/design3d";
+import { accTorsion3, cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3 } from "@/lib/sa/design3d";
 import { EXAMPLES_3D } from "@/lib/sa/examples3d";
 import Sa3dViewer, { COLOUR_BY, type ColourBy } from "./Sa3dViewer";
 
@@ -19,8 +19,9 @@ const big = (p: [number, number]) => (Math.abs(p[0]) > Math.abs(p[1]) ? p[0] : p
 export default function Sa3dPreview() {
   const [key, setKey] = useState(EXAMPLES_3D[0].key), [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string | null>(null), [colourBy, setColourBy] = useState<ColourBy>("Mz"), [deflected, setDeflected] = useState(true);
-  const [load, setLoad] = useState("all"), [design, setDesign] = useState(false);
-  const ex = EXAMPLES_3D.find((e) => e.key === key)!;
+  const [load, setLoad] = useState("all"), [design, setDesign] = useState(false), [tors, setTors] = useState<0 | 1 | -1>(0);
+  const ex0 = EXAMPLES_3D.find((e) => e.key === key)!;
+  const ex = useMemo(() => ({ ...ex0, model: tors ? accTorsion3(ex0.model, tors) : ex0.model }), [ex0, tors]);
   const has = useMemo(() => cases3(ex.model), [ex]), combos = useMemo(() => combos3(ex.model), [ex]);
   const res = useMemo(() => {
     if (!open) return null;
@@ -32,13 +33,16 @@ export default function Sa3dPreview() {
     <details className="panel sa-3d" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="sa-h3">3D frames (preview)</summary>
       <p className="fine">The 3D engine: six movements at every node, bending about both axes, torsion and truss bars, solved with a banded matrix. Pick a built-in model; drawing and editing your own 3D models comes in a later version.</p>
-      <label className="fine">Model <select value={key} onChange={(e) => { setKey(e.target.value); setSel(null); setLoad("all"); }}>{EXAMPLES_3D.map((e) => <option key={e.key} value={e.key}>{e.name}</option>)}</select></label>
+      <label className="fine">Model <select value={key} onChange={(e) => { setKey(e.target.value); setSel(null); setLoad("all"); setTors(0); }}>{EXAMPLES_3D.map((e) => <option key={e.key} value={e.key}>{e.name}</option>)}</select></label>
       <p className="fine">{ex.note}</p>
       <label className="fine">Loads <select value={load} onChange={(e) => setLoad(e.target.value)}>
         <option value="all">All loads at 1.0</option>
         <optgroup label="One load case">{LOAD_CASES.filter((k) => has.has(k)).map((k) => <option key={k} value={k}>{CASE_LABEL[k]}</option>)}</optgroup>
         <optgroup label="NSCP 2015 combinations">{combos.map((c) => <option key={c.id} value={c.id}>{c.name}: {comboText(c, has)}</option>)}</optgroup>
       </select></label>
+      {has.has("E") && <label className="fine">Accidental torsion (Sec. 208.5.1.3) <select value={tors} onChange={(e) => setTors(+e.target.value as 0 | 1 | -1)}>
+        <option value={0}>None</option><option value={1}>Mass moved +5 %</option><option value={-1}>Mass moved −5 %</option>
+      </select></label>}
       {res && !res.ok && <p className="err">{res.reason}</p>}
       {res?.ok && (
         <>

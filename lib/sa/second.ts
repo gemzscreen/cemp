@@ -11,7 +11,7 @@ import { analyse, geoK, localK, transform } from "./frame";
 import { cholesky, generalized } from "./eigen";
 import type { Fix, SaModel, SaOk, SaResult } from "./types";
 import { toEngine, type UModel } from "./ui";
-import type { Combo, Run } from "./combos";
+import { crackedFor, type Combo, type Run } from "./combos";
 import { rcOf } from "./rc";
 import { steelProps } from "./steel";
 import { rcRole } from "./design";
@@ -137,9 +137,9 @@ export function reducedModel(m: UModel): UModel {
 export type SecondRun = Run & { pd: PDelta; buckle: Buckle };
 /** P-Δ and buckling for each combination (the design runs carry the second-order results). */
 export function solveSecond(m: UModel, combos: Combo[], reduce: boolean): SecondRun[] {
-  const um = reduce ? reducedModel(m) : m;
+  const um = reduce ? reducedModel(m) : m, cr = reduce ? null : crackedFor(m);
   return combos.map((combo) => {
-    const eng = toEngine(um, combo.f), pd = pDelta(eng);
+    const eng = toEngine(cr && combo.f.E ? cr : um, combo.f), pd = pDelta(eng);
     const buckle: Buckle = pd.first.ok ? buckling(eng, axialOf(pd.first)) : { ok: false, reason: pd.first.reason };
     return { combo, res: pd.res, pd, buckle };
   });

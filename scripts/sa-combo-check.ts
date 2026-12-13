@@ -6,7 +6,7 @@
 // 3) The envelope holds every combination: at each station max ≥ the combination's value ≥ min, and the reported
 //    extremes are reached by the named combination.
 import { analyse, stationAt, type SaOk } from "@/lib/sa";
-import { combosFor, comboText, envelope, nscpTable, solveCombos, LOAD_CASES } from "@/lib/sa/combos";
+import { combosFor, combosForCases, comboText, envelope, nscpAlt, nscpTable, solveCombos, EV_DEFAULT, LOAD_CASES, RHO_DEFAULT, type LoadCase } from "@/lib/sa/combos";
 import { example, toEngine } from "@/lib/sa/ui";
 
 let fails = 0;
@@ -16,12 +16,31 @@ const HAND: Record<string, string> = {
   "LRFD 1": "1.4D", "LRFD 2": "1.2D + 1.6L + 0.5Lr", "LRFD 3a": "1.2D + 0.5L + 1.6Lr", "LRFD 3b": "1.2D + 1.6Lr + 0.5W",
   "LRFD 4": "1.2D + 0.5L + 0.5Lr + W", "LRFD 5": "1.2D + 0.5L + E", "LRFD 6": "0.9D + W", "LRFD 7": "0.9D + E",
   "ASD 1": "D", "ASD 2": "D + L", "ASD 3": "D + Lr", "ASD 4": "D + 0.75L + 0.75Lr", "ASD 5a": "D + 0.6W", "ASD 5b": "D + E/1.4",
-  "ASD 6a": "D + 0.75L + 0.75Lr + 0.45W", "ASD 6b": "D + 0.75L + 0.75(E/1.4)", "ASD 7": "0.6D + 0.6W", "ASD 8": "0.6D + E/1.4",
+  "ASD 6a": "D + 0.75L + 0.75Lr + 0.45W", "ASD 6b": "D + 0.75L + 0.75Lr + 0.75(E/1.4)", "ASD 7": "0.6D + 0.6W", "ASD 8": "0.6D + E/1.4",
 };
 const tbl = nscpTable(0.5);
 ok(tbl.length === Object.keys(HAND).length, `table has ${tbl.length} combinations`);
 for (const c of tbl) ok(comboText(c) === HAND[c.name], `${c.name}: ${comboText(c)}`);
 ok(nscpTable(1).find((c) => c.name === "LRFD 5")!.f.L === 1, "f1 = 1.0 option (public assembly, L > 4.8 kPa, garages) applies to L in LRFD 3a, 4, 5");
+
+// v3.3.0 (SE audit): E = rho Eh + Ev, NSCP 2015 Sec. 208.6.1 eq. 208-18 (p. 2-219); Ev = 0.5 Ca I D, strength design only.
+{
+  const t = nscpTable(0.5, 0.22, 1.25), g = (n: string) => t.find((c) => c.name === n)!.f;
+  ok(Math.abs(g("LRFD 5").D! - 1.42) < 1e-12 && g("LRFD 5").E === 1.25 && g("LRFD 5").L === 0.5, "LRFD 5 with Ev = 0.22D, rho = 1.25: 1.42D + 1.25E + 0.5L");
+  ok(Math.abs(g("LRFD 7").D! - 0.68) < 1e-12 && g("LRFD 7").E === 1.25, "LRFD 7 with Ev = 0.22D, rho = 1.25: 0.68D + 1.25E (the auditor's 0.68D ± rho E)");
+  ok(g("ASD 5b").D === 1 && Math.abs(g("ASD 5b").E! - 1.25 / 1.4) < 1e-12 && g("ASD 8").D === 0.6, "ASD keeps D (Ev may be zero) and takes rho Eh/1.4");
+  ok(g("ASD 6b").Lr === 0.75, "ASD 203-13 with E carries 0.75Lr (p. 2-11)");
+  const has = new Set<LoadCase>(["D", "L", "E"]), d = combosForCases(has, { f1: 0.5, reverse: true });
+  const u5 = d.find((c) => c.name === "LRFD 5")!.f, u7r = d.find((c) => c.name === "LRFD 7 (−E)")!.f;
+  ok(Math.abs(u5.D! - (1.2 + EV_DEFAULT)) < 1e-12 && u5.E === RHO_DEFAULT && u7r.E === -RHO_DEFAULT && Math.abs(u7r.D! - (0.9 - EV_DEFAULT)) < 1e-12,
+    `defaults with no seismic site: Ev = ${EV_DEFAULT}D (zone 4, SD), rho = ${RHO_DEFAULT}; the reversed E keeps the Ev on D`);
+  const noE = combosForCases(new Set<LoadCase>(["D", "L"]), { f1: 0.5, reverse: true });
+  ok(!noE.some((c) => c.f.D && c.f.D !== 1.4 && c.f.D !== 1.2 && c.f.D !== 0.9 && c.f.D !== 1 && c.f.D !== 0.6), "no Ev on D when the model has no E load");
+  ok(combosForCases(has, { f1: 0.5, reverse: true, rho: 3 }).find((c) => c.name === "LRFD 5")!.f.E === 1.5 && combosForCases(has, { f1: 0.5, reverse: true, rho: 0.5 }).find((c) => c.name === "LRFD 5")!.f.E === 1, "rho kept between 1.0 and 1.5");
+  const alt = nscpAlt(1);
+  ok(alt.map((c) => comboText(c)).join("; ") === "D + L + Lr; D + L + 0.6W; D + L + E/1.4", `alternate ASD 203-16 to 203-18: ${alt.map((c) => comboText(c)).join("; ")}`);
+  ok(combosForCases(has, { f1: 0.5, reverse: true, alt: true }).some((c) => c.name === "ASD alt 18"), "alternate ASD offered on request");
+}
 
 const m = example("portal-combos");
 const cases = Object.fromEntries(LOAD_CASES.map((k) => [k, analyse(toEngine(m, { [k]: 1 }))])) as Record<string, ReturnType<typeof analyse>>;

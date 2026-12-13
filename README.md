@@ -100,6 +100,7 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v3.0.0 | Structural Analysis SA-15: 3D frame engine (banded solver) and 3D preview ✅ |
 | v3.1.0 | Structural Analysis SA-16: rotating 3D viewer in plain SVG ✅ |
 | v3.2.0 | Structural Analysis SA-17: 3D load cases, combinations, envelope and steel checks about both axes ✅ |
+| v3.3.0 | Structural Analysis audit fixes: seismic combinations (Ev, ρ), NSCP R and Ca tables, cracked RC, drift, accidental torsion, minimum beam depth ✅ |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |

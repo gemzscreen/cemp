@@ -10,7 +10,7 @@
 import { analyse, analyse3, type SaOk, type Sa3Ok, type Sa3Model } from "@/lib/sa";
 import { combosFor, envelope, solveCombos } from "@/lib/sa/combos";
 import { steelChecks } from "@/lib/sa/design";
-import { checkSteel3, combos3, demandOf3, envelope3, factor3, from2d, member3Props, solveCombos3, steelChecks3 } from "@/lib/sa/design3d";
+import { accTorsion3, checkSteel3, combos3, demandOf3, envelope3, factor3, from2d, member3Props, solveCombos3, steelChecks3 } from "@/lib/sa/design3d";
 import { EXAMPLES_3D } from "@/lib/sa/examples3d";
 import { steelProps } from "@/lib/sa/steel";
 import { SA_CASES } from "@/lib/sa/cases";
@@ -160,6 +160,27 @@ ok(sc.length > 20 && supBad === 0, `steel building: each of the ${sc.length} com
     for (const k of ["N", "Mz", "My"] as const) if (mf.max[k][1] > e[k].max.v + 1e-6 || mf.max[k][0] < e[k].min.v - 1e-6) envBad2++;
   }
   ok(envBad2 === 0, `steel building: the envelope holds every combination`);
+}
+
+// v3.3.0: accidental torsion, NSCP 2015 Sec. 208.5.1.3 (5 % of the plan dimension), p. 2-213.
+{
+  const bm = EXAMPLES_3D.find((e) => e.key === "steel")!.model, tm = accTorsion3(bm, 1);
+  const added = tm.loads.slice(bm.loads.length), byY = new Map<number, { F: number; dF: number; T: number; B: number }>();
+  for (const n of bm.nodes) byY.set(n.y, byY.get(n.y) ?? { F: 0, dF: 0, T: 0, B: 0 });
+  const xs = (y: number) => bm.nodes.filter((n) => n.y === y).map((n) => n.x);
+  for (const l of bm.loads) if (l.lc === "E") { const y = bm.nodes.find((n) => n.id === l.node)!.y; byY.get(y)!.F += l.Fz ?? 0; }
+  for (const l of added) {
+    const nd = bm.nodes.find((n) => n.id === l.node)!, e = byY.get(nd.y)!, x0 = xs(nd.y).reduce((a, v) => a + v, 0) / xs(nd.y).length;
+    e.dF += l.Fz ?? 0; e.T += (l.Fz ?? 0) * (nd.x - x0);
+  }
+  let good = added.length > 0;
+  for (const [y, e] of byY) if (e.F) { const B = Math.max(...xs(y)) - Math.min(...xs(y)); good &&= Math.abs(e.dF) < 1e-6 * e.F && Math.abs(e.T - 0.05 * B * e.F) < 1e-9 * Math.abs(0.05 * B * e.F); }
+  ok(good, `accidental torsion: added E forces sum to zero at each level and their moment is 0.05 B F (${added.length} forces)`);
+  const r0 = analyse3(factor3(bm, { E: 1 })), r1 = analyse3(factor3(tm, { E: 1 })), r2 = analyse3(factor3(accTorsion3(bm, -1), { E: 1 }));
+  if (r0.ok && r1.ok && r2.ok) {
+    const twist = (r: Sa3Ok) => Math.max(...Object.values(r.disp).map((d) => Math.abs(d.ry)));
+    ok(twist(r1) > twist(r0) && Math.abs(twist(r1) - twist(r2)) < 1e-9 * twist(r1) + 1e-15, `torsion twists the floors (ry ${twist(r0).toExponential(2)} → ${twist(r1).toExponential(2)}), the same both ways for a symmetric frame`);
+  } else ok(false, "torsion models solve");
 }
 
 console.log(`largest relative difference ${worst.toExponential(2)}`);

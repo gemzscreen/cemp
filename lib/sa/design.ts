@@ -3,6 +3,7 @@ import type { Run } from "./combos";
 import type { UModel } from "./ui";
 import { checkColumn, designColumn, type ColBars, type ColBarsFull, type ColCheck, type ColDemand } from "./rccol";
 import { checkRc, designBars, rcDemandOf, rcOf, type RcBars, type RcBarsFull, type RcCheck, type RcSection } from "./rc";
+import { FY } from "@/lib/beam";
 import { checkSteel, demandOf, freeEnds, steelProps, type Lengths, type SteelCheck, type SteelProps } from "./steel";
 
 export type MemberDesign = {
@@ -35,7 +36,30 @@ export function steelChecks(m: UModel, runs: Run[]): MemberDesign[] | null {
 }
 
 // v2.22.0 (SA-09): RC beam design for every member with an RC library rectangle.
-export type RcDesign = { id: string; sec: RcSection; given: RcBars; bars: RcBarsFull; best: RcCheck; all: RcCheck[] };
+export type RcDesign = { id: string; sec: RcSection; given: RcBars; bars: RcBarsFull; best: RcCheck; all: RcCheck[]; depth?: MinDepth };
+
+// v3.3.0: NSCP 2015 Table 409.3.1.1 (PDF p. 4-62), minimum depth of non-prestressed beams unless deflections are
+// calculated (409.3.2): simply supported L/16, one end continuous L/18.5, both ends continuous L/21, cantilever L/8,
+// times (0.4 + fy/700) when fy is not 420 MPa (409.3.1.1.1). An end counts as continuous only where another beam
+// carries on past the node; a beam that only frames into a column is taken as a discontinuous end (safe side).
+export type MinDepth = { cond: "simple" | "one" | "both" | "cantilever"; L: number; div: number; fyMod: number; hmin: number; ok: boolean };
+export function minDepth(m: UModel, id: string, h: number, fy: number = FY): MinDepth | null {
+  const b = m.members.find((x) => x.id === id), A = b && m.nodes.find((n) => n.id === b.a), B = b && m.nodes.find((n) => n.id === b.b);
+  if (!b || !A || !B) return null;
+  const L = Math.hypot(B.x - A.x, B.y - A.y) * 1000;
+  const fyMod = fy === 420 ? 1 : 0.4 + fy / 700;
+  const cont = (node: string, end: "a" | "b") => {
+    const pin = end === "a" ? b.ra : b.rb;
+    return !pin && m.members.some((o) => o.id !== id && (o.a === node || o.b === node) && rcRole(m, o.id) === "beam" && !(o.a === node ? o.ra : o.rb));
+  };
+  const cond: MinDepth["cond"] = freeEnds(m).has(id) ? "cantilever" : cont(b.a, "a") && cont(b.b, "b") ? "both" : cont(b.a, "a") || cont(b.b, "b") ? "one" : "simple";
+  const div = { simple: 16, one: 18.5, both: 21, cantilever: 8 }[cond], hmin = (L / div) * fyMod;
+  return { cond, L, div, fyMod, hmin, ok: h >= hmin - 1e-6 };
+}
+const condText = { simple: "simply supported", one: "one end continuous", both: "both ends continuous", cantilever: "cantilever" };
+export function minDepthNote(d: MinDepth, h: number): string {
+  return `Minimum depth (Table 409.3.1.1, ${condText[d.cond]}): h,min = L/${d.div}${d.fyMod !== 1 ? ` × (0.4 + fy/700 = ${d.fyMod.toFixed(3)})` : ""} = ${d.L.toFixed(0)}/${d.div}${d.fyMod !== 1 ? ` × ${d.fyMod.toFixed(3)}` : ""} = ${d.hmin.toFixed(0)} mm; h = ${h} mm${d.ok ? " OK" : ""}.`;
+}
 
 /** null when no LRFD combination solved. Members without an RC rectangle are left out. */
 export function rcChecks(m: UModel, runs: Run[]): RcDesign[] | null {
@@ -47,8 +71,15 @@ export function rcChecks(m: UModel, runs: Run[]): RcDesign[] | null {
     if (!sec || rcRole(m, b.id) !== "beam") continue;
     const dem = ok.map((r) => rcDemandOf(r.combo.name, (r.res as Extract<typeof r.res, { ok: true }>).members[b.id]));
     const given = b.rc ?? {}, bars = designBars(sec, given, dem);
-    const all = dem.map((d) => checkRc(sec, bars, d)), best = all.reduce((a, c) => (c.ratio > a.ratio ? c : a));
-    out.push({ id: b.id, sec, given, bars, best, all });
+    const depth = minDepth(m, b.id, sec.h) ?? undefined;
+    const all = dem.map((d) => {
+      const c = checkRc(sec, bars, d);
+      if (!depth) return c;
+      const steps = [...c.steps, minDepthNote(depth, sec.h)];
+      const warn = depth.ok ? c.warn : [...c.warn, `Depth ${sec.h} mm is less than the Table 409.3.1.1 minimum of ${depth.hmin.toFixed(0)} mm (${condText[depth.cond]}, L = ${(depth.L / 1000).toFixed(2)} m). Deflections must be calculated (409.3.2) or the beam made deeper. This app does not calculate them.`];
+      return { ...c, steps, warn };
+    }), best = all.reduce((a, c) => (c.ratio > a.ratio ? c : a));
+    out.push({ id: b.id, sec, given, bars, best, all, depth });
   }
   return out;
 }

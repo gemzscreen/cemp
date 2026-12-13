@@ -2,6 +2,21 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.3.0: Structural Analysis audit fixes - seismic combinations, NSCP code tables, cracked RC, drift, minimum beam depth (2026-12-13)
+
+Fixes from the SE audit of v3.2.0. Every code value below was read from the NSCP 2015 PDF; the printed page is given.
+
+- Combinations with earthquake use E = ρEh + Ev (208.6.1, eq. 208-18, p. 2-219). Ev = 0.5CaID is added to D in LRFD 203-5 (1.2 + Ev) and taken off in 203-7 (0.9 − Ev); ASD keeps D and uses ρE/1.4. ρ from eq. 208-20, 1.0 to 1.5, at most 1.25 for special moment frames, 1.0 in zone 2. Defaults Ev = 0.22 (Ca 0.44, I 1.0) and ρ = 1.5 until the seismic panel sets them; both can be typed in. Ev is left out when the model has no E load.
+- ASD 203-13 now reads D + 0.75[L + Lr + (0.6W or E/1.4)] (p. 2-10). Optional alternate ASD combinations 203-16 to 203-18 (p. 2-11).
+- R values from Table 208-11A (p. 2-223) and 208-11B (p. 2-224): RC SMRF 8.5, IMRF 5.5, OMRF 3.5; steel SMF 8.0 (was 8.5), new IMF 4.5, OMF 3.5. IMRF, OMRF, IMF and OMF are not permitted in zone 4 and the seismic panel refuses them there.
+- Ca for soil SE in zone 4 is 0.44Na (Table 208-7, p. 2-207; was 0.36). Table numbers for Na and Nv corrected to 208-5 and 208-6 (p. 2-206).
+- RC stiffness for earthquake: E combinations, second-order E combinations, Method B periods and drift use cracked sections, 0.70Ig for columns and 0.35Ig for beams (208.6.2, p. 2-220; 406.6.3.1.1). Gravity combinations keep gross sections. `lib/sa/cracked.ts`.
+- New storey drift check: ΔM = 0.7RΔs (eq. 208-21) against 0.025h when T < 0.7 s, otherwise 0.020h (208.6.4 and 208.6.5, p. 2-220). Shown on the page and in the calculation sheet.
+- Static procedure limits (208.4.8.2, p. 2-210): a note when the structure is 75 m or more, and when it is over 5 storeys or 20 m (static only if regular).
+- Accidental torsion in 3D: E forces at each level get a torsion of ±5% of the building width (208.5.1.3 and 208.5.1.4, p. 2-212 to 2-213). `accTorsion3` in `lib/sa/design3d.ts`; picker in the 3D preview.
+- RC beams: minimum depth from Table 409.3.1.1 (p. 4-62): L/16 simply supported, L/18.5 one end continuous, L/21 both ends continuous, L/8 cantilever, × (0.4 + fy/700) for fy ≠ 420 MPa. An end is continuous only where another beam carries on past it. A shallower beam is flagged, since deflections are not calculated (409.3.2).
+- Checks: `sa-combo-check.ts`, `sa-seismic-check.ts` (102 checks), `sa-seismic-check.py`, `sa-3d-design-check.ts` and `sa-rc-check.ts` cover each fix.
+
 ## v3.2.0: Structural Analysis SA-17 - 3D load cases, combinations and steel checks (2026-12-13)
 
 - 3D joint and member loads take a load case (`lc`: D, L, Lr, W, E; default D), as in 2D. New `lib/sa/design3d.ts`: `cases3`, `combos3` (the same NSCP 2015 203.3.1 LRFD and 203.4.1 ASD table, duplicates dropped and W and E reversed, now shared through `combosForCases` in `lib/sa/combos.ts`), `factor3`, `solveCombos3` and `envelope3` (smallest and largest N, Vy, Vz, T, My, Mz, reactions and movements with the combination that gives each).

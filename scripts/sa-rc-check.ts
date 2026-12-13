@@ -10,7 +10,7 @@ import type { SaOk } from "../lib/sa";
 import { CALCS } from "../lib/calc";
 import { BEAM_LEVELS, evaluate, effD, type BeamLevel, type Design } from "../lib/beam";
 import { asRequired, checkRc, designBars, dOf, flexure, rcDemandOf, rcOf, shear, type RcDemand } from "../lib/sa/rc";
-import { rcChecks } from "../lib/sa/design";
+import { minDepth, rcChecks } from "../lib/sa/design";
 import { combosFor, solveCombos } from "../lib/sa/combos";
 import { rcRect, memberProps } from "../lib/sa/library";
 import { example, type UModel, type UMember } from "../lib/sa/ui";
@@ -148,6 +148,42 @@ for (const [name, m] of [["two-storey frame", frame()], ["tied A-frame", tie()]]
   yes("tied A-frame: the tie AB carries tension and Vc drops (422.5.7.1)", rd.find((x) => x.id === "AB")!.best.steps.some((s) => s.includes("tension (422.5.7.1)")));
   yes("tied A-frame: the rafters carry compression (422.5.6.1)", rd.find((x) => x.id === "AC")!.best.steps.some((s) => s.includes("compression (422.5.6.1)")));
 }
+console.log("5. Minimum beam depth, NSCP 2015 Table 409.3.1.1 (PDF p. 4-62)");
+{
+  const fyMod = 0.4 + 415 / 700;
+  const beam = (spans: number[], h: number, cant = false): UModel => {
+    const p = memberProps(rcRect(300, h, 28));
+    const xs = spans.reduce<number[]>((a, L) => [...a, a[a.length - 1] + L], [0]);
+    const nodes = xs.map((x, i) => ({ id: `N${i}`, x, y: 0 }));
+    const members = spans.map((_, i) => ({ id: `B${i}`, a: `N${i}`, b: `N${i + 1}`, ...p, ra: false, rb: false }));
+    const supports = cant ? [{ node: "N0", kind: "fixed" as const }] : nodes.map((n, i) => ({ node: n.id, kind: (i === 0 ? "pin" : "rollerY") as "pin" | "rollerY" }));
+    return { nodes, members, supports, loads: [], mloads: spans.map((_, i) => ({ key: `W${i}`, member: `B${i}`, kind: "dist" as const, dir: "gY" as const, w1: -10, w2: -10, from: 0, to: null })), selfWeight: true };
+  };
+  const s1 = minDepth(beam([6], 400), "B0", 400)!;
+  yes("simple 6 m beam: L/16", s1.cond === "simple" && s1.div === 16);
+  near("simple 6 m: h,min = 6000/16 × (0.4 + 415/700) = 372.3 mm", s1.hmin, (6000 / 16) * fyMod, 1e-9, false);
+  yes("simple 6 m, h 400: passes", s1.ok);
+  const c2 = beam([6, 6], 400);
+  const e = minDepth(c2, "B0", 400)!, e2 = minDepth(c2, "B1", 400)!;
+  yes("two equal spans: each is one end continuous (L/18.5)", e.cond === "one" && e2.cond === "one" && e.div === 18.5);
+  const c3 = minDepth(beam([6, 6, 6], 300), "B1", 300)!;
+  yes("middle of three spans: both ends continuous (L/21)", c3.cond === "both" && c3.div === 21);
+  near("both ends 6 m: h,min = 6000/21 × fy factor = 283.7 mm", c3.hmin, (6000 / 21) * fyMod, 1e-9, false);
+  const ct = minDepth(beam([2], 300, true), "B0", 300)!;
+  yes("2 m cantilever: L/8 = 248 mm, h 300 passes", ct.cond === "cantilever" && ct.div === 8 && ct.ok && Math.abs(ct.hmin - 250 * fyMod) < 1e-9);
+  yes("fy 420 MPa: no modifier (409.3.1.1.1)", minDepth(beam([6], 400), "B0", 400, 420)!.fyMod === 1);
+  // a shallow 7 m simple beam fails and the design warns
+  const m = beam([7], 400), rd = rcChecks(m, solveCombos(m, combosFor(m).filter((c) => c.method === "LRFD")))!;
+  yes("simple 7 m, h 400 (min 434 mm): flagged", rd[0].depth!.ok === false && Math.round(rd[0].depth!.hmin) === 434);
+  yes("the design warns and points to 409.3.2", rd[0].best.warn.some((w) => w.includes("409.3.1.1") && w.includes("409.3.2")));
+  yes("the steps show the minimum depth", rd[0].best.steps.some((s) => s.startsWith("Minimum depth (Table 409.3.1.1")));
+  const ok = beam([6], 400), rok = rcChecks(ok, solveCombos(ok, combosFor(ok).filter((c) => c.method === "LRFD")))!;
+  yes("simple 6 m, h 400: no depth warning", !rok[0].best.warn.some((w) => w.includes("409.3.1.1")));
+  // a frame beam framing only into columns counts as a discontinuous end (simply supported, safe side)
+  const f = frame(), fd = rcChecks(f, solveCombos(f, combosFor(f).filter((c) => c.method === "LRFD")))!;
+  yes("two-storey frame beams: framing into columns only, taken as simply supported", fd.every((d) => d.depth!.cond === "simple"));
+}
+
 writeFileSync("/tmp/sa-rc.json", JSON.stringify(dump));
 console.log(`   wrote /tmp/sa-rc.json (${dump.length} member-combination checks)`);
 void designBars;

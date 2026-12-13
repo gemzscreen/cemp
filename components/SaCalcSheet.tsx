@@ -17,8 +17,8 @@ import { BuckleSvg } from "@/components/SaSecondOrder";
 import type { SecondRun } from "@/lib/sa/second";
 import { G_MM, type Modal } from "@/lib/sa/modal";
 import { ModalTable } from "@/components/SaModal";
-import { SeisTable, seisSteps } from "@/components/SaSeismic";
-import type { Seis, SeisOpts } from "@/lib/sa/seismic";
+import { DriftTable, SeisTable, seisSteps } from "@/components/SaSeismic";
+import { driftOf, type Seis, type SeisOpts } from "@/lib/sa/seismic";
 import { W_GRADES } from "@/lib/sa/steel";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
@@ -264,7 +264,9 @@ export default function SaCalcSheet({ name, date, version, model, ok, env, label
             <h2>{n}. Seismic lateral forces (NSCP 2015 Section 208, static force procedure)</h2>
             <ol>{seisSteps(seis, seisOpts).map((t, i) => <li key={i}>{t}</li>)}</ol>
             <SeisTable s={seis} className="sa-calc-tbl" />
-            <p>Forces act in +X; the combinations with E also take them reversed. Accidental torsion, ρ and Ev are not included.</p>
+            {seis.notes.map((t, i) => <p key={i}>{t}</p>)}
+            {(() => { const d = driftOf(model, seis); return d.ok ? <><h3>Storey drift, Sec. 208.6.4 and 208.6.5 (ΔM = 0.7RΔs, ρ = 1, cracked RC)</h3><DriftTable rows={d.rows} className="sa-calc-tbl" /></> : null; })()}
+            <p>Forces act in +X; the combinations with E also take them reversed. The combinations use E = ρEh + Ev with the ρ and Ev above. Accidental torsion is not included in this 2D procedure.</p>
           </section>
         );
       })()}

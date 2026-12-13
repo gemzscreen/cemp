@@ -1,15 +1,15 @@
 """v2.26.0 (SA-13): independent recalculation of the NSCP 2015 Section 208 static forces that
 scripts/sa-seismic-check.ts wrote to /tmp/sa-seismic.json. Run the .ts first; this must print ALL PASS.
-The tables are typed in again here from NSCP 2015 Tables 208-4, 208-5, 208-7 and 208-8, and the base shear,
+The tables are typed in again here from NSCP 2015 Tables 208-5, 208-6, 208-7 and 208-8, and the base shear,
 Ft and storey forces are worked from the node weights and heights alone (Method B takes the modal period from
 the dump; the modal period itself is checked by sa-modal-check.py)."""
 import json, sys
 
-CA = {2: dict(SA=.16, SB=.20, SC=.24, SD=.28, SE=.34), 4: dict(SA=.32, SB=.40, SC=.40, SD=.44, SE=.36)}
+CA = {2: dict(SA=.16, SB=.20, SC=.24, SD=.28, SE=.34), 4: dict(SA=.32, SB=.40, SC=.40, SD=.44, SE=.44)}  # SE zone 4: 0.44Na, NSCP 2015 Table 208-7 p. 2-207
 CV = {2: dict(SA=.16, SB=.20, SC=.32, SD=.40, SE=.64), 4: dict(SA=.32, SB=.40, SC=.56, SD=.64, SE=.96)}
 NA = dict(A=[(2, 1.5), (5, 1.2), (10, 1.0)], B=[(2, 1.3), (5, 1.0), (10, 1.0)], C=[(2, 1.0), (10, 1.0)])
 NV = dict(A=[(2, 2.0), (5, 1.6), (10, 1.2), (15, 1.0)], B=[(2, 1.6), (5, 1.2), (10, 1.0)], C=[(2, 1.0), (15, 1.0)])
-SYS = {'rc-smrf': (8.5, .0731), 'rc-imrf': (5.5, .0731), 'rc-omrf': (3.5, .0731), 'st-smrf': (8.5, .0853), 'st-omrf': (4.5, .0853)}
+SYS = {'rc-smrf': (8.5, .0731), 'rc-imrf': (5.5, .0731), 'rc-omrf': (3.5, .0731), 'st-smrf': (8.0, .0853), 'st-imf': (4.5, .0853), 'st-omrf': (3.5, .0853)}  # Table 208-11B p. 2-224
 IMP = dict(essential=1.5, hazardous=1.25, special=1.0, standard=1.0, misc=1.0)
 
 def lin(t, d):
