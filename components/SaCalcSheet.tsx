@@ -20,13 +20,14 @@ import { ModalTable } from "@/components/SaModal";
 import { DriftTable, SeisTable, seisSteps } from "@/components/SaSeismic";
 import { driftOf, type Seis, type SeisOpts } from "@/lib/sa/seismic";
 import { W_GRADES } from "@/lib/sa/steel";
+import { DAM_NOTE, damRows, type DamRun } from "@/lib/sa/stability";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
 const kN = (n: number) => n / 1000, kNm = (n: number) => n / 1e6;
 
-export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only, steel, rc, cols, second, secondUsed, secondReduce, modal, modalL, seis, seisOpts }: {
+export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only, steel, steelDam, rc, cols, second, secondUsed, secondReduce, modal, modalL, seis, seisOpts }: {
   name: string; date: string; version: string; model: UModel; ok: SaOk; env: Env | null; label: string;
-  combos: Combo[]; cases: Set<LoadCase>; only: LoadCase | null; steel?: MemberDesign[] | null; rc?: RcDesign[] | null; cols?: ColDesign[] | null; second?: SecondRun[] | null; secondUsed?: boolean; secondReduce?: boolean; modal?: Modal | null; modalL?: number; seis?: Seis | null; seisOpts?: SeisOpts;
+  combos: Combo[]; cases: Set<LoadCase>; only: LoadCase | null; steel?: MemberDesign[] | null; steelDam?: DamRun[] | null; rc?: RcDesign[] | null; cols?: ColDesign[] | null; second?: SecondRun[] | null; secondUsed?: boolean; secondReduce?: boolean; modal?: Modal | null; modalL?: number; seis?: Seis | null; seisOpts?: SeisOpts;
 }) {
   const sup = new Set(model.supports.map((s) => s.node));
   const len = (id: string) => {
@@ -157,13 +158,19 @@ export default function SaCalcSheet({ name, date, version, model, ok, env, label
         return (
           <section className="sa-calc-break sa-calc-steel">
             <h2>{n}. Steel member checks (LRFD)</h2>
-            <p>NSCP 2015 Chapter 5 (AISC 360-10), LRFD, over every LRFD combination. W shapes {grade.name}; tubes and pipes as the Truss Builder catalogue. First-order member forces with B1 for compression members; sway (B2) is not included. Tension rupture uses Ae = 0.85Ag.</p>
+            <p>NSCP 2015 Chapter 5 (its sections follow AISC 360-05), LRFD, over every LRFD combination. W shapes {grade.name}; tubes and pipes as the Truss Builder catalogue, with the design wall 0.93t (503.1). {DAM_NOTE} Tension rupture uses Ae = 0.85Ag.</p>
+            {steelDam && steelDam.length > 0 && (
+              <table className="sa-calc-tbl">
+                <thead><tr><th>Run</th><th>Drift ratio (2nd/1st order)</th><th>Notional load ΣNi</th><th>τb least</th></tr></thead>
+                <tbody>{damRows(steelDam).map((r) => <tr key={r.name}><td>{r.name}</td><td>{f(r.ratio, 3)}</td><td>{r.dir ? `${f(r.N, 2)} kN ${r.dir > 0 ? "→" : "←"}` : "none (ratio ≤ 1.5)"}</td><td>{f(r.tauMin, 3)}</td></tr>)}</tbody>
+              </table>
+            )}
             <table className="sa-calc-tbl">
               <thead><tr><th>Member</th><th>Section</th><th>K in plane</th><th>Out of plane (m)</th><th>Lb (m)</th><th>Governs</th><th>Ratio</th></tr></thead>
               <tbody>{steel.map((d) => {
                 if (!d.best) return <tr key={d.id}><td>{d.id}</td><td>{d.secKey ?? "Custom"}</td><td colSpan={5}>Not checked (not a steel library section)</td></tr>;
                 const g = d.best.parts.find((p) => p.key === d.best!.governs)!;
-                return <tr key={d.id}><td>{d.id}</td><td>{d.secKey}</td><td>{f(d.len!.kx, 2)}</td><td>{f(d.len!.Ly / 1000, 2)}</td><td>{d.props?.kind === "W" ? f(d.len!.Lb / 1000, 2) : "–"}</td>
+                return <tr key={d.id}><td>{d.id}</td><td>{d.secKey}</td><td>1.00</td><td>{f(d.len!.Ly / 1000, 2)}</td><td>{d.props?.kind === "W" ? f(d.len!.Lb / 1000, 2) : "–"}</td>
                   <td>{d.best.combo}, {g.label.toLowerCase()} ({g.clause})</td><td className={d.best.ratio > 1 ? "sa-over" : ""}>{f(d.best.ratio, 3)}{d.best.ratio > 1 ? " NOT OK" : ""}</td></tr>;
               })}</tbody>
             </table>

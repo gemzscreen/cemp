@@ -7,7 +7,7 @@ import SaSteps from "@/components/SaSteps";
 import FrameSvg, { type View } from "@/components/SaFrameSvg";
 import SaCalcSheet from "@/components/SaCalcSheet";
 import SaSteelChecks from "@/components/SaSteelChecks";
-import { colChecks, rcChecks, steelChecks } from "@/lib/sa/design";
+import { colChecks, rcChecks } from "@/lib/sa/design";
 import { rcOf } from "@/lib/sa/rc";
 import SaRcChecks from "@/components/SaRcChecks";
 import SaRcColumns from "@/components/SaRcColumns";
@@ -18,6 +18,7 @@ import SaSeismic from "@/components/SaSeismic";
 import SaInfluence from "@/components/SaInfluence";
 import { defaultSeis, driftOf, seismic, withSeismic, type SeisOpts } from "@/lib/sa/seismic";
 import { solveSecond } from "@/lib/sa/second";
+import { steelChecksDam } from "@/lib/sa/stability";
 import { steelProps } from "@/lib/sa/steel";
 import { buildSaWorkbook } from "@/lib/sa/xlsx";
 import { APP_VERSION } from "@/lib/modules";
@@ -167,7 +168,9 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const seisApplied = !!seisRes?.ok && seisRes.loads.length > 0 && seisRes.loads.every((l) => model.loads.some((x) => x.key === l.key && x.lc === "E" && Math.abs(x.Fx - l.Fx) < 1e-6)) && model.loads.filter((x) => x.key.startsWith("eq-")).length === seisRes.loads.length;
   const useSecond = so.use && !!secondRuns;
   const designRuns = useSecond ? secondRuns : lrfdRuns;
-  const steel = useMemo(() => (hasSteel && designRuns ? steelChecks(model, designRuns) : null), [model, designRuns, hasSteel]);
+  // v3.4.0 (SE audit items 35, 66, 67, 106): steel is always checked with forces from the Direct Analysis Method (NSCP A-7)
+  const damSteel = useMemo(() => (hasSteel && lrfdCombos.length ? steelChecksDam(model, lrfdCombos) : null), [model, lrfdCombos, hasSteel]);
+  const steel = damSteel?.checks ?? null;
   const rc = useMemo(() => (hasRc && designRuns ? rcChecks(model, designRuns) : null), [model, designRuns, hasRc]);
   const setRole = (id: string, role: "beam" | "column") => upd((m) => ({ ...m, members: m.members.map((b) => (b.id === id ? { ...b, rcRole: role } : b)) }));
   const cols = useMemo(() => (hasRc && designRuns ? colChecks(model, designRuns, useSecond) : null), [model, designRuns, hasRc, useSecond]);
@@ -321,7 +324,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
       </>)}
 
       {hasSteel && (
-        <SaSteelChecks second={useSecond} model={model} design={steel} sel={sel} setSel={setSel}
+        <SaSteelChecks dam={damSteel?.runs ?? null} model={model} design={steel} sel={sel} setSel={setSel}
           setMember={(id, patch) => upd((m) => ({ ...m, members: m.members.map((b) => (b.id === id ? { ...b, ...patch } : b)) }))}
           setGrade={(g) => upd((m) => ({ ...m, design: { ...(m.design ?? DEFAULT_DESIGN), wGrade: g } }))} />
       )}
@@ -497,7 +500,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         <div className="sa-calc-wrap">
           <SaCalcSheet name={name.trim()} date={longDate()} version={APP_VERSION} model={model} ok={ok} env={env}
             label={env ? `${envMethod} envelope of ${env.n} combinations` : showLabel || "All loads together, unfactored"}
-            combos={combos} cases={cases} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} steel={steel} rc={rc} cols={cols} second={secondRuns} secondUsed={useSecond} secondReduce={so.reduce} modal={modalRes} modalL={mo.L} seis={seisRes} seisOpts={eq.o} />
+            combos={combos} cases={cases} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} steel={steel} steelDam={damSteel?.runs ?? null} rc={rc} cols={cols} second={secondRuns} secondUsed={useSecond} secondReduce={so.reduce} modal={modalRes} modalL={mo.L} seis={seisRes} seisOpts={eq.o} />
         </div>
       )}
     </div>

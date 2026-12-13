@@ -7,7 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import SaCalcSheet from "@/components/SaCalcSheet";
 import { analyse, type SaOk } from "@/lib/sa";
 import { combosFor, envelope, presentCases, solveCombos } from "@/lib/sa/combos";
-import { colChecks, rcChecks, steelChecks } from "@/lib/sa/design";
+import { colChecks, rcChecks } from "@/lib/sa/design";
+import { steelChecksDam } from "@/lib/sa/stability";
 import { solveSecond } from "@/lib/sa/second";
 import { modalOf } from "@/lib/sa/modal";
 import { defaultSeis, seismic } from "@/lib/sa/seismic";
@@ -40,9 +41,10 @@ for (const [file, model, what] of jobs) {
   const c2 = combos.find((c) => c.id === "U2");
   const ok = analyse(toEngine(model, what === "U2" ? c2?.f : undefined)) as SaOk;
   const env = what === "env" ? envelope(solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null;
+  const dam = file.startsWith("portal") ? steelChecksDam(model, combos.filter((c) => c.method === "LRFD")) : null;
   const sheet = renderToStaticMarkup(createElement(SaCalcSheet, {
     name: file, date: "13 December 2026", version: "v2.26.0", model, ok, env, combos, cases, only: null,
-    steel: file.startsWith("portal") ? steelChecks(model, solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null,
+    steel: dam?.checks ?? null, steelDam: dam?.runs ?? null,
     rc: file.startsWith("rc-") ? rcChecks(model, solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null,
     cols: file.startsWith("rc-") ? colChecks(model, solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null,
     second: file === "portal-envelope" || file.startsWith("rc-") ? solveSecond(model, combos.filter((c) => c.method === "LRFD"), true) : null, secondReduce: true,

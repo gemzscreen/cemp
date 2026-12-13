@@ -129,10 +129,10 @@ export function Design3({ model, has, combos, sel, onSelect }: { model: Paramete
       )}
       {des === null ? <p className="fine">The steel checks need every LRFD combination to solve.</p> : steel.length === 0 ? <p className="fine">No member in this model has a steel library section, so there are no steel checks.</p> : (
         <div className="tb-table">
-          <h3 className="sa-h3">Steel checks, AISC 360-16 (NSCP 2015 Section 5), LRFD</h3>
+          <h3 className="sa-h3">Steel checks, NSCP 2015 Chapter 5, LRFD</h3>
           <table><thead><tr><th>Member</th><th>Section</th><th>Ratio</th><th>Governs</th><th>Combination</th></tr></thead>
             <tbody>{steel.map((d) => <tr key={d.id} className={sel === d.id ? "on" : ""} onClick={() => onSelect(d.id)}><td>{d.id}</td><td>{d.props?.name}</td><td className={d.best.ratio > 1 ? "err" : ""}>{d.best.ratio.toFixed(3)} {d.best.ratio <= 1 ? "OK" : "NOT OK"}</td><td>{d.best.parts.find((q) => q.key === d.best.governs)?.label}</td><td>{d.best.combo}</td></tr>)}</tbody></table>
-          <p className="fine">Each member is checked about its strong axis (Mz, the 2D checks) and its weak axis (My: F6 for W shapes), with H1-1 taking both moments together. Torsion is shown but not checked. Design lengths are the member length unless set on the member.</p>
+          <p className="fine">Each member is checked about its strong axis (Mz, the 2D checks) and its weak axis (My: 506.6 for W shapes), with 508.1 taking both moments together. These 3D forces are first order: B1 covers each member&apos;s own bulge, but the sway (P-Δ) effect isn&apos;t in them, so check a sway frame in 2D, where steel uses the Direct Analysis Method. Torsion is shown but not checked. Design lengths are the member length unless set on the member.</p>
           {pick && (
             <div className="sa-3d-card">
               <h3 className="sa-h3">{pick.id}: {pick.props?.name}, {pick.best.combo}</h3>

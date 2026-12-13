@@ -29,7 +29,11 @@ export function steelChecks(m: UModel, runs: Run[]): MemberDesign[] | null {
   return m.members.map((b) => {
     const props = steelProps(b.sec, grade), len = lengthsOf(m, b.id, free.has(b.id)) ?? undefined;
     if (!props || !len) return { id: b.id, secKey: b.sec, props, len, all: [] };
-    const all = ok.map((r) => checkSteel(props, len, demandOf(r.combo.name, (r.res as Extract<typeof r.res, { ok: true }>).members[b.id])));
+    // v3.4.0: runs from the Direct Analysis Method (lib/sa/stability.ts) carry τb per member: K = 1 and Pe1 from 0.8τbEI
+    const all = ok.map((r) => {
+      const dam = (r as Run & { dam?: { tau: Record<string, number> } }).dam;
+      return checkSteel(props, len, demandOf(r.combo.name, (r.res as Extract<typeof r.res, { ok: true }>).members[b.id]), dam ? { tau: dam.tau[b.id] ?? 1 } : undefined);
+    });
     const best = all.reduce((a, c) => (c.ratio > a.ratio ? c : a));
     return { id: b.id, secKey: b.sec, props, len, best, all };
   });
