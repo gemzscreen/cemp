@@ -2,7 +2,7 @@ import Link from "next/link";
 import ReadMore from "@/components/ReadMore";
 import { getMe, displayName } from "@/lib/auth";
 import Greeting from "@/components/Greeting";
-import { MODULES } from "@/lib/modules";
+import { TOP_MODULES } from "@/lib/modules";
 import { CATEGORIES } from "@/lib/taxonomy";
 import { ESTIMATOR_META } from "@/lib/calc/estimate";
 import EstimateIcon from "@/components/EstimateIcon";
@@ -87,16 +87,15 @@ export default async function Dashboard() {
       </Link>
 
       <div className="grid">
-        {MODULES.map((m) => (
+        {TOP_MODULES.map((m) => (
           <Link key={m.slug} href={`/${m.slug}`} className="tile">
             {(toReview[m.kind] ?? 0) > 0 && <span className="nbadge" title={`${toReview[m.kind]} waiting for review`}>{toReview[m.kind]}</span>}
             <span className="icon">{m.icon}</span>
             <span className="name">{m.name}</span>
             <span className="blurb">{m.blurb}</span>
             <span className="meta">
-              <span>{m.kind === "conversion"
-                ? `${unitCount ?? 0} units · ${tableCount ?? 0} tables`
-                : m.kind === "code" ? `${clauseCount ?? 0} clauses indexed`
+              <span>{m.kind === "code" ? `${clauseCount ?? 0} clauses indexed`
+                : m.kind === "tool" ? `${counts[m.kind] ?? 0} entries · ${unitCount ?? 0} units · ${tableCount ?? 0} tables`
                 : `${counts[m.kind] ?? 0} entries`}</span>
               {(toReview[m.kind] ?? 0) > 0 && <span className="nlab">{toReview[m.kind]} to review</span>}
 
@@ -110,9 +109,9 @@ export default async function Dashboard() {
           <span className="blurb">Truss Builder, Critical Path Rush and Beam Optimizer: real code checks, CPM and crashing, ₱ budgets and stars. Plays offline.</span>
           <span className="meta"><span>{GAMES.filter((g) => g.live).length} live · ★ {stars} / {(LEVELS.length + CPM_LEVELS.length + BEAM_LEVELS.length + QTY_LEVELS.length + SCENES.length + PIPE_LEVELS.length) * 3}</span>{gamesOpen > 0 && <span className="nlab">{gamesOpen} in progress</span>}</span>
         </Link>
-        <Link href="/analysis" className="tile dark">
+        <Link href="/analysis" className="tile scroll sa">
           <span className="icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20V6h16v14" /><path d="M2 20h4M18 20h4" /><path d="M4 6c3 4 13 4 16 0" strokeDasharray="2 2" /></svg></span>
-          <span className="name">Structural Analysis</span>
+          <span className="name">structural<b>analysis</b></span>
           <span className="blurb">2D frames, beams and trusses: reactions, deflections and N, V, M diagrams that update as you edit.</span>
           <span className="meta"><span>Stiffness method · kN, m</span></span>
         </Link>

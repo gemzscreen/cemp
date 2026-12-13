@@ -2,7 +2,7 @@ import Link from "next/link";
 import TopicNav from "@/components/TopicNav";
 import { notFound } from "next/navigation";
 import { getMe } from "@/lib/auth";
-import { moduleBySlug } from "@/lib/modules";
+import { moduleBySlug, childModules } from "@/lib/modules";
 import { categoryOf, groupByCategory } from "@/lib/taxonomy";
 
 export async function generateMetadata({ params }: { params: Promise<{ module: string }> }) {
@@ -19,7 +19,8 @@ export default async function ModulePage({ params, searchParams }: {
   const { module } = await params;
   const sp = await searchParams;
   const m = moduleBySlug(module);
-  if (!m) notFound();
+  if (!m || m.parent) notFound();
+  const kids = childModules(m.slug);
   const { supabase, role } = await getMe();
   const showArchived = sp.archived === "1" && role === "admin";
 
@@ -44,6 +45,7 @@ export default async function ModulePage({ params, searchParams }: {
     <div className="lib">
       <TopicNav label="Browse topics">
         <Link href={href()} className={`lib-all ${!sp.cat ? "on" : ""}`}>All {m.name.toLowerCase()} <span>{rows.length}</span></Link>
+        {kids.map((k) => <Link key={k.slug} href={`/${k.slug}`} className="lib-all"><span className="ico">{k.icon}</span> {k.name} <span>→</span></Link>)}
         {tree.map((g) => (
           <div key={g.cat.slug} className="lib-group">
             <Link href={href(g.cat.slug)} className={`lib-parent ${sp.cat === g.cat.slug ? "on" : ""}`}>
@@ -70,6 +72,17 @@ export default async function ModulePage({ params, searchParams }: {
             <input name="q" defaultValue={sp.q ?? ""} placeholder={`Filter ${m.name.toLowerCase()}…`} />
           </form>
         </div>
+        {kids.length > 0 && !sp.cat && !needle && (
+          <div className="kid-row">
+            {kids.map((k) => (
+              <Link key={k.slug} href={`/${k.slug}`} className="kid-card">
+                <span className="ico">{k.icon}</span>
+                <span><strong>{k.name}</strong><small>{k.blurb}</small></span>
+                <span className="go">Open →</span>
+              </Link>
+            ))}
+          </div>
+        )}
         {sp.deleted && <div className="msg ok" style={{ marginBottom: "1rem" }}>Deleted “{sp.deleted}”.</div>}
         {error && <div className="msg err">{error.message}</div>}
         {groups.length === 0 && <div className="empty"><strong>Nothing here{needle ? ` for “${sp.q}”` : ""}.</strong> {rows.length ? <Link href={href()}>Show all</Link> : `The first ${m.name} batch is planned for ${m.batch}.`}</div>}
