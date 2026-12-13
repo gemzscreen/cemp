@@ -1,6 +1,7 @@
 // v3.0.0 (SA-15): built-in 3D models for the preview on the Structural Analysis page. Each matches a closed-form or
 // cross-checked case in scripts/sa-3d-check.ts. Units N, mm, MPa.
 import type { Sa3Model } from "./frame3d";
+import { member3Props } from "./design3d";
 
 const E = 200000, G = 77000;
 const fixed = { ux: true, uy: true, uz: true, rx: true, ry: true, rz: true } as const;
@@ -21,6 +22,33 @@ function spaceFrame(bays: number, storeys: number): Sa3Model {
   return m;
 }
 
+/** v3.2.0 (SA-17): a small steel building with load cases for the combinations and the design checks. Floors carry dead
+ *  and live load, the roof dead and roof live; wind (W) acts in X and earthquake (E) in Z, so the columns bend about both
+ *  axes. Beams are taken as braced by the deck every 1.5 m. */
+function steelBuilding(): Sa3Model {
+  const col = member3Props("W10x33")!, bm = member3Props("W12x35")!, sx = 6000, sz = 5000, h = 3500;
+  const m: Sa3Model = { nodes: [], members: [], supports: [], loads: [], memberLoads: [] };
+  const id = (i: number, j: number, k: number) => `${String.fromCharCode(65 + i)}${j + 1}-${k}`;
+  for (let k = 0; k <= 2; k++) for (let i = 0; i <= 2; i++) for (let j = 0; j <= 1; j++) {
+    m.nodes.push({ id: id(i, j, k), x: i * sx, y: k * h, z: j * sz });
+    if (k === 0) { m.supports.push({ node: id(i, j, k), ...fixed }); continue; }
+    m.members.push({ id: `C${id(i, j, k)}`, a: id(i, j, k - 1), b: id(i, j, k), ...col });
+    const live = k === 2 ? "Lr" : "L";
+    if (i > 0) {
+      const b = `BX${id(i, j, k)}`;
+      m.members.push({ id: b, a: id(i - 1, j, k), b: id(i, j, k), ...bm, lb: 1500 });
+      m.memberLoads!.push({ member: b, axes: "global", wy: k === 2 ? -6 : -10, lc: "D" }, { member: b, axes: "global", wy: k === 2 ? -3 : -7.5, lc: live });
+    }
+    if (j > 0) {
+      const b = `BZ${id(i, j, k)}`;
+      m.members.push({ id: b, a: id(i, j - 1, k), b: id(i, j, k), ...bm, lb: 1500 });
+      m.memberLoads!.push({ member: b, axes: "global", wy: -4, lc: "D" }, { member: b, axes: "global", wy: -2, lc: live });
+    }
+    m.loads.push({ node: id(i, j, k), Fx: 4000 * k, lc: "W" }, { node: id(i, j, k), Fz: 3000 * k, lc: "E" });
+  }
+  return m;
+}
+
 export const EXAMPLES_3D: { key: string; name: string; note: string; model: Sa3Model }[] = [
   { key: "grillage", name: "L-shaped balcony beam", note: "A cantilever bent in plan carries 8 kN at its tip: the first leg bends and twists.",
     model: { nodes: [{ id: "O", x: 0, y: 0, z: 0 }, { id: "C", x: 3000, y: 0, z: 0 }, { id: "T", x: 3000, y: 0, z: 2000 }],
@@ -30,4 +58,5 @@ export const EXAMPLES_3D: { key: string; name: string; note: string; model: Sa3M
       members: [0, 1, 2].map((i) => ({ id: `Leg${i + 1}`, a: `B${i + 1}`, b: "Top", E, G, A: 1200, Iy: 1, Iz: 1, J: 1, truss: true })),
       supports: [0, 1, 2].map((i) => ({ node: `B${i + 1}`, ux: true, uy: true, uz: true })), loads: [{ node: "Top", Fx: 3000, Fy: -20000, Fz: 1500 }] } },
   { key: "frame", name: "2 × 2 bay, 3-storey space frame", note: "Fixed bases, beams carrying uniform loads, wind in X and Z at each floor.", model: spaceFrame(2, 3) },
+  { key: "steel", name: "Steel building, 2 × 1 bays, 2 storeys (design)", note: "W10x33 columns and W12x35 beams with dead, live, roof live, wind in X and earthquake in Z: pick a combination or the envelope, and see the steel checks about both axes.", model: steelBuilding() },
 ];

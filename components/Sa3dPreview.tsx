@@ -3,8 +3,12 @@
 // editor comes later. Everything runs in the browser.
 // v3.1.0 (SA-16): the drawing is the rotating viewer (components/Sa3dViewer.tsx): pick a member there or in the
 // table to see its forces; colour members by a result.
+// v3.2.0 (SA-17): loads carry a load case; pick one case, an NSCP combination or all loads, and open the design part
+// for the combinations, the envelope and the steel checks about both axes (lib/sa/design3d.ts).
 import { useMemo, useState } from "react";
 import { analyse3, type Sa3MemberForces } from "@/lib/sa";
+import { CASE_LABEL, comboText, LOAD_CASES } from "@/lib/sa/combos";
+import { cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3 } from "@/lib/sa/design3d";
 import { EXAMPLES_3D } from "@/lib/sa/examples3d";
 import Sa3dViewer, { COLOUR_BY, type ColourBy } from "./Sa3dViewer";
 
@@ -15,15 +19,26 @@ const big = (p: [number, number]) => (Math.abs(p[0]) > Math.abs(p[1]) ? p[0] : p
 export default function Sa3dPreview() {
   const [key, setKey] = useState(EXAMPLES_3D[0].key), [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string | null>(null), [colourBy, setColourBy] = useState<ColourBy>("Mz"), [deflected, setDeflected] = useState(true);
+  const [load, setLoad] = useState("all"), [design, setDesign] = useState(false);
   const ex = EXAMPLES_3D.find((e) => e.key === key)!;
-  const res = useMemo(() => (open ? analyse3(ex.model) : null), [ex, open]);
+  const has = useMemo(() => cases3(ex.model), [ex]), combos = useMemo(() => combos3(ex.model), [ex]);
+  const res = useMemo(() => {
+    if (!open) return null;
+    const c = combos.find((x) => x.id === load);
+    return analyse3(c ? factor3(ex.model, c.f) : LOAD_CASES.includes(load as never) ? factor3(ex.model, { [load]: 1 }) : ex.model);
+  }, [ex, open, load, combos]);
   const top = res?.ok ? Object.entries(res.disp).map(([id, d]) => ({ id, d, t: Math.hypot(d.ux, d.uy, d.uz) })).sort((p, q) => q.t - p.t).slice(0, 8) : [];
   return (
     <details className="panel sa-3d" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="sa-h3">3D frames (preview)</summary>
       <p className="fine">The 3D engine: six movements at every node, bending about both axes, torsion and truss bars, solved with a banded matrix. Pick a built-in model; drawing and editing your own 3D models comes in a later version.</p>
-      <label className="fine">Model <select value={key} onChange={(e) => { setKey(e.target.value); setSel(null); }}>{EXAMPLES_3D.map((e) => <option key={e.key} value={e.key}>{e.name}</option>)}</select></label>
+      <label className="fine">Model <select value={key} onChange={(e) => { setKey(e.target.value); setSel(null); setLoad("all"); }}>{EXAMPLES_3D.map((e) => <option key={e.key} value={e.key}>{e.name}</option>)}</select></label>
       <p className="fine">{ex.note}</p>
+      <label className="fine">Loads <select value={load} onChange={(e) => setLoad(e.target.value)}>
+        <option value="all">All loads at 1.0</option>
+        <optgroup label="One load case">{LOAD_CASES.filter((k) => has.has(k)).map((k) => <option key={k} value={k}>{CASE_LABEL[k]}</option>)}</optgroup>
+        <optgroup label="NSCP 2015 combinations">{combos.map((c) => <option key={c.id} value={c.id}>{c.name}: {comboText(c, has)}</option>)}</optgroup>
+      </select></label>
       {res && !res.ok && <p className="err">{res.reason}</p>}
       {res?.ok && (
         <>
@@ -54,6 +69,10 @@ export default function Sa3dPreview() {
             {Object.keys(res.members).length > 40 && <p className="fine">First 40 of {Object.keys(res.members).length} members shown.</p>}
             <p className="fine">N is tension positive. My and Mz are moments about the member&apos;s own y and z axes: for a beam, Mz is the usual vertical bending (sagging positive) and My is sideways bending. Each value is the one with the largest size along the member.</p>
           </div>
+          <details className="sa-3d-design" open={design} onToggle={(e) => setDesign((e.target as HTMLDetailsElement).open)}>
+            <summary className="sa-h3">Combinations, envelope and steel checks</summary>
+            {design && <Design3 model={ex.model} has={has} combos={combos} sel={sel} onSelect={setSel} />}
+          </details>
         </>
       )}
     </details>
@@ -77,5 +96,50 @@ function MemberCard({ id, m, onClose }: { id: string; m: Sa3MemberForces; onClos
         })}</tbody></table>
       <p className="fine">Values are the forces on the cut face looking from end a towards end b, as in the table below.</p>
     </div>
+  );
+}
+
+const kNs = (v: number) => f(kN(v)), kNms = (v: number) => f(kNm(v));
+
+/** v3.2.0 (SA-17): every combination solved, the envelope and the steel checks. */
+export function Design3({ model, has, combos, sel, onSelect }: { model: Parameters<typeof cases3>[0]; has: ReturnType<typeof cases3>; combos: ReturnType<typeof combos3>; sel: string | null; onSelect: (id: string) => void }) {
+  const runs = useMemo(() => solveCombos3(model, combos), [model, combos]);
+  const env = useMemo(() => envelope3(runs), [runs]), des = useMemo(() => steelChecks3(model, runs), [model, runs]);
+  const failed = runs.filter((r) => !r.res.ok);
+  const steel = (des ?? []).filter((d): d is MemberDesign3 & { best: NonNullable<MemberDesign3["best"]> } => !!d.best);
+  const pick = sel ? steel.find((d) => d.id === sel) : undefined;
+  return (
+    <>
+      <p className="fine">Load cases in this model: {LOAD_CASES.filter((k) => has.has(k)).map((k) => CASE_LABEL[k]).join(", ")}. {combos.length} NSCP 2015 combinations (203.3.1 LRFD and 203.4.1 ASD, lateral loads both ways), each solved as its own factored model.</p>
+      {failed.length > 0 && <p className="err">{failed.length} combination{failed.length > 1 ? "s" : ""} did not solve: {failed[0].res.ok ? "" : failed[0].res.reason}</p>}
+      {env && (
+        <div className="tb-table">
+          <h3 className="sa-h3">Envelope over all combinations</h3>
+          <table><thead><tr><th>Member</th><th>N min / max (kN)</th><th>Mz min / max (kN·m)</th><th>My largest (kN·m)</th><th>From</th></tr></thead>
+            <tbody>{Object.entries(env.members).slice(0, 40).map(([id, e]) => {
+              const my = Math.abs(e.My.min.v) > Math.abs(e.My.max.v) ? e.My.min : e.My.max, mz = Math.abs(e.Mz.min.v) > Math.abs(e.Mz.max.v) ? e.Mz.min : e.Mz.max;
+              return <tr key={id} className={sel === id ? "on" : ""} onClick={() => onSelect(id)}><td>{id}</td><td>{kNs(e.N.min.v)} / {kNs(e.N.max.v)}</td><td>{kNms(e.Mz.min.v)} / {kNms(e.Mz.max.v)}</td><td>{kNms(my.v)}</td><td>{mz.by}</td></tr>;
+            })}</tbody></table>
+          <p className="fine">From: the combination that gives the largest Mz. Click a row to see the member.</p>
+        </div>
+      )}
+      {des === null ? <p className="fine">The steel checks need every LRFD combination to solve.</p> : steel.length === 0 ? <p className="fine">No member in this model has a steel library section, so there are no steel checks.</p> : (
+        <div className="tb-table">
+          <h3 className="sa-h3">Steel checks, AISC 360-16 (NSCP 2015 Section 5), LRFD</h3>
+          <table><thead><tr><th>Member</th><th>Section</th><th>Ratio</th><th>Governs</th><th>Combination</th></tr></thead>
+            <tbody>{steel.map((d) => <tr key={d.id} className={sel === d.id ? "on" : ""} onClick={() => onSelect(d.id)}><td>{d.id}</td><td>{d.props?.name}</td><td className={d.best.ratio > 1 ? "err" : ""}>{d.best.ratio.toFixed(3)} {d.best.ratio <= 1 ? "OK" : "NOT OK"}</td><td>{d.best.parts.find((q) => q.key === d.best.governs)?.label}</td><td>{d.best.combo}</td></tr>)}</tbody></table>
+          <p className="fine">Each member is checked about its strong axis (Mz, the 2D checks) and its weak axis (My: F6 for W shapes), with H1-1 taking both moments together. Torsion is shown but not checked. Design lengths are the member length unless set on the member.</p>
+          {pick && (
+            <div className="sa-3d-card">
+              <h3 className="sa-h3">{pick.id}: {pick.props?.name}, {pick.best.combo}</h3>
+              <table><thead><tr><th>Check</th><th>Clause</th><th>Demand</th><th>Capacity</th><th>Ratio</th></tr></thead>
+                <tbody>{pick.best.parts.map((q) => <tr key={q.key}><td>{q.label}</td><td>{q.clause}</td><td>{q.unit ? `${f(q.demand)} ${q.unit}` : ""}</td><td>{q.unit ? f(q.cap) : ""}</td><td>{q.ratio.toFixed(3)}</td></tr>)}</tbody></table>
+              <details><summary className="fine">Working</summary><ol className="fine">{pick.best.steps.map((t, i) => <li key={i}>{t}</li>)}</ol></details>
+              {pick.best.warn.map((w) => <p key={w} className="fine">{w}</p>)}
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }

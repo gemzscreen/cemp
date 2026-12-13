@@ -1177,3 +1177,4 @@ html[data-theme="dark"] :is(.sa-pm, .sa-buckle) { background: #fff; border-radiu
 .sa-3d tr.on td{background:var(--safe-bg)}
 .sa-3d-card{border:1px solid var(--line);border-radius:8px;padding:.5rem .75rem;margin:.5rem 0}
 .sa-3d-card h3{display:flex;gap:.5rem;align-items:center;justify-content:space-between}
+.sa-3d-design{margin-top:.75rem}.sa-3d-design summary{cursor:pointer}.sa-3d-design ol{padding-left:1.2rem}
