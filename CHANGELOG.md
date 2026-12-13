@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.26.0: Structural Analysis SA-13 - NSCP 208 seismic forces (2026-12-13)
+
+- Seismic panel on `/analysis` (off until switched on): NSCP 2015 Section 208 static force procedure. Zone 2 or 4, soil SA to SE, source type and distance (Na, Nv interpolated), occupancy (I), and RC or steel moment frame (R, Ct) or a custom R and Ct.
+- Period by Method A, or Method B from the modal analysis (the mode with the most X mass) capped at 1.3 TA (zone 4) or 1.4 TA (zone 2).
+- Base shear with 208-8 to 208-11 and which one governs; Ft = 0.07 T V (at most 0.25 V) when T > 0.7 s; Fx by weight × height, shared among each level's nodes by weight. Weight comes from the modal mass source and leaves out what sits at the base.
+- A button puts the forces in as load case E joint loads (keys `eq-…`, replaced on the next press), so the E combinations use them both ways.
+- The printed calculation sheet adds a seismic section with the working and the storey forces.
+- Checks: `scripts/sa-seismic-check.ts` (the tables, a three-storey frame by hand, Ft and its cap, Method B, base shear reaction, combinations) and `scripts/sa-seismic-check.py` (an independent recalculation with the tables typed in again).
+
 ## v2.25.0: Structural Analysis SA-12 - modal analysis (2026-12-13)
 
 - Modal panel on `/analysis` (off until switched on): natural periods, frequencies and mode shapes from K φ = ω² M φ, with each member split into 4 elements, solved with the eigen solver from v2.24.0 (no new package).
