@@ -2,6 +2,17 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.4.0: Structural Analysis audit fixes - steel: Direct Analysis Method, design wall thickness, slender tube flange, Cb limit, NSCP clause numbers (2026-12-13)
+
+Steel fixes from the SE audit of v3.2.0. NSCP 2015 Chapter 5 follows AISC 360-05 (not 360-10), so every steel clause is now cited by its NSCP number. Every value below was read from the NSCP 2015 PDF; the printed page is given.
+
+- Direct Analysis Method for the 2D steel checks (audit items 35, 65, 66, 67, 106). 503.2.2 (p. 5-49) requires it when the second- to first-order drift ratio is over 1.5 and permits it otherwise, so it is used for every frame. Appendix A-7 (p. 5-156 to 5-157): second-order (P-Δ) analysis; notional load Ni = 0.002Yi at every node carrying gravity load (A-7.3 item 2), applied both ways in the gravity-only combinations (runs named "+N" and "−N") and in a combination with lateral load in the direction of that load when its drift ratio is over 1.5; steel stiffness EA* = 0.8EA and EI* = 0.8τbEI (A-7-2, A-7-3), with τb = 1 for αPr/Py ≤ 0.5 and 4(αPr/Py)(1 − αPr/Py) above, iterated to the member axial forces; RC members cracked (0.70Ig columns, 0.35Ig beams). The member checks then take K = 1 in the plane of the frame (A-7.1) and B1 (503.2.1.2, eq. 503.2-2) with Pe1 from 0.8τbEI. A K typed on a member is ignored with a note. The run table (drift ratio, ΣNi, least τb) is on the page and in the calculation sheet. New `lib/sa/stability.ts`; the second-order panel no longer changes the steel forces (it still feeds RC).
+- HSS design wall thickness (item 32): 503.1 (p. 5-43): ERW tubes and pipes are designed with 0.93 × the nominal wall, shown in the working. The analysis model (stiffness and self-weight) and the Truss Builder catalogue keep the nominal wall. Fy 315 and 290 MPa for A500 Gr B tubes and pipes are unchanged; check them against the mill certificates.
+- Slender square-tube flange in bending (item 40): Mn = FySeff (506.7-3, p. 5-69) with be = 1.92t√(E/Fy)[1 − 0.38/(b/t)√(E/Fy)] ≤ b (506.7-4) and b = B − 3t; the neutral axis moves toward the tension flange. Replaces the 0.8FyS stand-in. `shsSeff` in `lib/sa/steel.ts`.
+- Cb ≤ 3.0 (item 37): eq. 506.1-1 (p. 5-62).
+- Clause numbers (items 103, 104): tension 504.2, compression 505.3 and 505.7 (Q factors, 505.7-18 and 505.7-19), flexure 506.2/506.3 (W), 506.7 (square HSS), 506.8 (round HSS), 506.6 (weak axis), shear 507.2/507.5/507.6, weak-axis shear 507.7 (kv = 1.2), combined 508.1.1 and 508.1.2 (eq. 508.1-1a/b, p. 5-76 to 5-77), B1 503.2.1.2. Same in the 3D checks, which stay first order and now say so.
+- Checks: `scripts/sa-steel-check.ts` (Truss Builder strengths with the design wall, Cb cap, Seff by summing plates, τb, ΣNi = 0.002ΣYi and Σ gravity = Σ reactions, run names and counts, notional loads only over 1.5 in lateral combinations, reduced stiffness, a flagpole base moment against H·L/(1 − P/Pe)); `scripts/sa-steel-check.py` redoes every member and combination with K = 1, Pe1 from 0.8τbEI, the Cb cap and Seff (123 checks).
+
 ## v3.3.0: Structural Analysis audit fixes - seismic combinations, NSCP code tables, cracked RC, drift, minimum beam depth (2026-12-13)
 
 Fixes from the SE audit of v3.2.0. Every code value below was read from the NSCP 2015 PDF; the printed page is given.

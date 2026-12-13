@@ -1,6 +1,8 @@
 // v3.2.0 (SA-17): load cases, NSCP 2015 combinations, envelopes and steel design checks for 3D frames.
 // The 2D path (combos.ts, design.ts) stays as it is; this file reuses its combination table and its steel capacities
-// (steel.ts) and adds the weak axis: AISC 360-16 F6 bending, G6 shear and the biaxial H1-1 interaction.
+// (steel.ts) and adds the weak axis: NSCP 2015 506.6 bending, 507.7 shear and the biaxial 508.1 interaction (v3.4.0: NSCP
+// numbers; NSCP Chapter 5 follows AISC 360-05). The 3D forces are first order: B1 covers the member bulge, the sway
+// (P-Δ) effect is not in them (the 2D page checks steel with the Direct Analysis Method).
 // from2d() builds a 2D model in 3D, so scripts/sa-3d-design-check.ts can show that both paths give the same answers.
 import { combosForCases, DEFAULT_DESIGN, type Combo, type DesignOpts, type Factors, type LoadCase } from "./combos";
 import { analyse3, FORCE3, stationAt3, type Sa3Load, type Sa3Member, type Sa3MemberForces, type Sa3MemberLoad, type Sa3Model, type Sa3Node, type Sa3Result, type Sa3Support } from "./frame3d";
@@ -97,7 +99,7 @@ export type Steel3Check = { ratio: number; governs: string; combo: string; parts
 const fx = (v: number, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : "∞");
 const kN = (v: number) => v / 1000, kNm = (v: number) => v / 1e6;
 
-/** Weak-axis bending (F6 for W shapes; square and round tubes are the same about both axes) and shear (G6). */
+/** Weak-axis bending (506.6 for W shapes; square and round tubes are the same about both axes) and shear (507.7). */
 function weakAxis(p: SteelProps, strongMn: number, strongVn: number): { phiMn: number; phiVn: number; steps: string[] } {
   if (p.kind !== "W") return { phiMn: strongMn, phiVn: strongVn, steps: [`Weak axis: the ${p.kind === "SHS" ? "square tube" : "round tube"} is the same about both axes, so φMny = ${fx(kNm(strongMn), 2)} kN·m and φVnz = ${fx(kN(strongVn))} kN`] };
   const { E, Fy } = p, bf = p.bf!, tf = p.tf!, tw = p.tw!, h = p.h!;
@@ -105,15 +107,15 @@ function weakAxis(p: SteelProps, strongMn: number, strongVn: number): { phiMn: n
   const lam = bf / (2 * tf), lp = 0.38 * Math.sqrt(E / Fy), lr = Math.sqrt(E / Fy), Mp = Math.min(Fy * Zy, 1.6 * Fy * Sy);
   let Mn = Mp, how = "compact flanges, Mn = Mp";
   if (lam > lr) { Mn = ((0.69 * E) / (lam * lam)) * Sy; how = "slender flanges, Mn = FcrSy"; }
-  else if (lam > lp) { Mn = Mp - (Mp - 0.7 * Fy * Sy) * ((lam - lp) / (lr - lp)); how = "noncompact flanges (F6.2b)"; }
+  else if (lam > lp) { Mn = Mp - (Mp - 0.7 * Fy * Sy) * ((lam - lp) / (lr - lp)); how = "noncompact flanges (506.6.2b)"; }
   const kv = 1.2, bt = lam, lim = 1.1 * Math.sqrt((kv * E) / Fy);
   const Cv2 = bt <= lim ? 1 : bt <= 1.37 * Math.sqrt((kv * E) / Fy) ? lim / bt : (1.51 * kv * E) / (bt * bt * Fy);
   const Vn = 2 * 0.6 * Fy * bf * tf * Cv2;
   return {
     phiMn: 0.9 * Mn, phiVn: 0.9 * Vn,
     steps: [
-      `Weak-axis bending (F6): Zy = ${fx(Zy / 1e3)}×10³ mm³, Sy = ${fx(Sy / 1e3)}×10³ mm³; bf/2tf = ${fx(lam, 2)} (λp = ${fx(lp, 2)}, λr = ${fx(lr, 2)}), ${how}; Mp = min(FyZy, 1.6FySy) = ${fx(kNm(Mp), 2)} kN·m; φbMny = 0.90 × ${fx(kNm(Mn), 2)} = ${fx(kNm(0.9 * Mn), 2)} kN·m`,
-      `Weak-axis shear (G6): Aw = 2bftf = ${fx(2 * bf * tf, 0)} mm², Cv2 = ${fx(Cv2, 3)}; φvVnz = 0.90 × 0.6Fy·Aw·Cv2 = ${fx(kN(0.9 * Vn))} kN`,
+      `Weak-axis bending (506.6): Zy = ${fx(Zy / 1e3)}×10³ mm³, Sy = ${fx(Sy / 1e3)}×10³ mm³; bf/2tf = ${fx(lam, 2)} (λp = ${fx(lp, 2)}, λr = ${fx(lr, 2)}), ${how}; Mp = min(FyZy, 1.6FySy) = ${fx(kNm(Mp), 2)} kN·m; φbMny = 0.90 × ${fx(kNm(Mn), 2)} = ${fx(kNm(0.9 * Mn), 2)} kN·m`,
+      `Weak-axis shear (507.7, kv = 1.2): Aw = 2bftf = ${fx(2 * bf * tf, 0)} mm², Cv2 = ${fx(Cv2, 3)}; φvVnz = 0.90 × 0.6Fy·Aw·Cv2 = ${fx(kN(0.9 * Vn))} kN`,
     ],
   };
 }
@@ -135,20 +137,20 @@ export function checkSteel3(p: SteelProps, len: Lengths, d: Demand3): Steel3Chec
     const pr = d.Nc / c.phiPc, mx = (c.B1 * d.M) / c.phiMn, my = (B1y * d.My) / wk.phiMn;
     interC = H(pr, mx, my);
     steps.push(`B1y: Pe1y = π²EIy/Ly² = ${fx(kN(Pe1y))} kN; Cm = ${fx(Cm, 3)}; B1y = ${fx(B1y, 3)}`,
-      `Compression and biaxial bending (H1-1${pr >= 0.2 ? "a" : "b"}): Pr/Pc = ${fx(pr, 3)}; Mrx/Mcx = B1·Mz/φMnx = ${fx(mx, 3)}; Mry/Mcy = B1y·My/φMny = ${fx(my, 3)}; ${pr >= 0.2 ? "Pr/Pc + 8/9(Mrx/Mcx + Mry/Mcy)" : "Pr/2Pc + Mrx/Mcx + Mry/Mcy"} = ${fx(interC, 3)}`);
+      `Compression and biaxial bending (508.1.1, eq. 508.1-1${pr >= 0.2 ? "a" : "b"}): Pr/Pc = ${fx(pr, 3)}; Mrx/Mcx = B1·Mz/φMnx = ${fx(mx, 3)}; Mry/Mcy = B1y·My/φMny = ${fx(my, 3)}; ${pr >= 0.2 ? "Pr/Pc + 8/9(Mrx/Mcx + Mry/Mcy)" : "Pr/2Pc + Mrx/Mcx + Mry/Mcy"} = ${fx(interC, 3)}`);
   }
   if (d.Nt > 0 || d.Nc === 0) {
     const pr = d.Nt / c.phiPt, mx = d.M / c.phiMn, my = d.My / wk.phiMn;
     interT = H(pr, mx, my);
-    steps.push(`Tension and biaxial bending (H1-1${pr >= 0.2 ? "a" : "b"}, H1.2): Pr/Pc = ${fx(pr, 3)}; Mz/φMnx = ${fx(mx, 3)}; My/φMny = ${fx(my, 3)}; total ${fx(interT, 3)}`);
+    steps.push(`Tension and biaxial bending (508.1.2, eq. 508.1-1${pr >= 0.2 ? "a" : "b"}): Pr/Pc = ${fx(pr, 3)}; Mz/φMnx = ${fx(mx, 3)}; My/φMny = ${fx(my, 3)}; total ${fx(interT, 3)}`);
   }
   const parts: Part3[] = c.parts.filter((q) => q.key !== "combined").map((q) => ({
     ...q, key: q.key === "flexure" ? "flexure-z" : q.key === "shear" ? "shear-y" : q.key,
     label: q.key === "flexure" ? "Bending, strong axis (Mz)" : q.key === "shear" ? "Shear Vy" : q.label,
   }));
-  parts.splice(3, 0, { key: "flexure-y", label: "Bending, weak axis (My)", clause: p.kind === "W" ? "F6" : p.kind === "SHS" ? "F7" : "F8", demand: kNm(d.My), cap: kNm(wk.phiMn), unit: "kN·m", ratio: d.My / wk.phiMn });
-  parts.push({ key: "shear-z", label: "Shear Vz", clause: p.kind === "W" ? "G6" : p.kind === "SHS" ? "G5" : "G6", demand: kN(d.Vz), cap: kN(wk.phiVn), unit: "kN", ratio: d.Vz / wk.phiVn },
-    { key: "combined", label: "Axial and bending, both axes", clause: "H1.1", demand: 0, cap: 0, unit: "", ratio: Math.max(interC, interT) });
+  parts.splice(3, 0, { key: "flexure-y", label: "Bending, weak axis (My)", clause: p.kind === "W" ? "506.6" : p.kind === "SHS" ? "506.7" : "506.8", demand: kNm(d.My), cap: kNm(wk.phiMn), unit: "kN·m", ratio: d.My / wk.phiMn });
+  parts.push({ key: "shear-z", label: "Shear Vz", clause: p.kind === "W" ? "507.7" : p.kind === "SHS" ? "507.5" : "507.6", demand: kN(d.Vz), cap: kN(wk.phiVn), unit: "kN", ratio: d.Vz / wk.phiVn },
+    { key: "combined", label: "Axial and bending, both axes", clause: "508.1", demand: 0, cap: 0, unit: "", ratio: Math.max(interC, interT) });
   if (d.T > 5e4) warn.push(`Torsion of ${fx(kNm(d.T), 2)} kN·m is not checked here; check it by hand or keep members out of torsion`);
   const top = parts.reduce((a, b) => (b.ratio > a.ratio ? b : a));
   steps.push(`Ratio = ${fx(top.ratio, 3)} (${top.label.toLowerCase()}, ${top.clause}) ${top.ratio <= 1 ? "≤ 1.00: OK" : "> 1.00: NOT OK"}`);

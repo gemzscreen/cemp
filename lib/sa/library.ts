@@ -21,6 +21,9 @@ export type LibSection = {
 };
 
 const IN = 25.4;
+/** NSCP 2015 Sec. 503.1 (Design Wall Thickness for HSS, p. 5-43): ERW tubes and pipes are designed with 0.93 × the
+ *  nominal wall (SAW with the nominal wall). The catalogue tubes are ERW; strength checks use this factor. */
+export const HSS_TDES = 0.93;
 /** Doubly symmetric I-section from d, bf, tw, tf (mm), strong axis, fillets ignored. */
 export function iProps(d: number, bf: number, tw: number, tf: number) {
   const hw = d - 2 * tf;

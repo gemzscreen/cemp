@@ -1,7 +1,10 @@
 """v2.21.0 (SA-08): independent Python recalculation of the steel checks for the two test frames.
 Run after scripts/sa-steel-check.ts (it writes /tmp/sa-steel.json). Rebuilds the section properties from d, bf, tw, tf,
 for tubes and pipes from B or D and t, integrates N, V, M along each member (Gauss quadrature) from the end forces and loads, and redoes AISC 360-10 D2, E3/E7, F2/F3/F7/F8, G2/G5/G6 and H1
-with B1 for every member and every LRFD combination. Prints ALL PASS when every ratio agrees to 1e-6."""
+with B1 for every member and every LRFD combination. Prints ALL PASS when every ratio agrees to 1e-6.
+v3.4.0 (SE audit): NSCP 2015 Chapter 5 numbering (504-508, AISC 360-05); tubes and pipes come in with the design wall
+0.93 t (checked here against tnom); Cb <= 3.0 (506.1-1); a slender tube flange uses Seff (506.7-3/-4, worked here by
+summing plates); forces are from the Direct Analysis Method, so K = 1 in plane and Pe1 = pi^2 (0.8 tau_b E I)/L^2."""
 import json, math, sys
 
 E = 200000.0
@@ -15,6 +18,7 @@ def props(d, bf, tw, tf):
     return dict(h=h, A=A, Ix=Ix, Iy=Iy, Sx=Sx, Zx=Zx, ho=ho, J=J, rts=rts, rx=math.sqrt(Ix / A), ry=math.sqrt(Iy / A))
 
 def tube(p):
+    assert abs(p["t"] - 0.93 * p["tnom"]) < 1e-12, "design wall must be 0.93 tnom (NSCP 503.1)"
     if p["kind"] == "SHS":
         B, t = p["B"], p["t"]; b = B - 2 * t; A = B * B - b * b; I = (B**4 - b**4) / 12
         return dict(A=A, Ix=I, Iy=I, Sx=I / (B / 2), Zx=(B**3 - b**3) / 4, rx=math.sqrt(I / A), ry=math.sqrt(I / A))
@@ -38,7 +42,17 @@ def forces(dem, x):
             Fx += qx * dt; Fy += qy * dt; M += qy * dt * (x - tm)
     return -Fx, Fy, M
 
-def check(p, s, ln, dem):
+def seff(B, t, Fy):
+    """506.7-4 effective width and Seff by summing the four plates of the box (square corners)."""
+    rt = math.sqrt(E / Fy); b = B - 3 * t; l = b / t
+    be = min(b, 1.92 * t * rt * (1 - 0.38 / l * rt))
+    pl = [(B * t, -(B - t) / 2, B * t**3 / 12), (2 * t * (B - 2 * t), 0.0, 2 * t * (B - 2 * t) ** 3 / 12),
+          ((B - (b - be)) * t, (B - t) / 2, (B - (b - be)) * t**3 / 12)]
+    A = sum(q[0] for q in pl); y = sum(q[0] * q[1] for q in pl) / A
+    I = sum(q[2] + q[0] * (q[1] - y) ** 2 for q in pl)
+    return I / max(B / 2 - y, B / 2 + y)
+
+def check(p, s, ln, dem, tau):
     Fy, Fu = p["Fy"], p["Fu"]; L = dem["L"]; rt = math.sqrt(E / Fy)
     xs = [L * i / 200 for i in range(201)]
     st = [forces(dem, x) for x in xs]
@@ -58,7 +72,7 @@ def check(p, s, ln, dem):
     A = s["A"]
     phiPt = min(0.9 * Fy * A, 0.75 * Fu * 0.85 * A)
     # compression with Q
-    sl = max(ln["kx"] * L / s["rx"], ln["Ly"] / s["ry"]); Fe = math.pi**2 * E / sl**2
+    sl = max(1.0 * L / s["rx"], ln["Ly"] / s["ry"]); Fe = math.pi**2 * E / sl**2
     fcr = lambda Q: Q * 0.658 ** (Q * Fy / Fe) * Fy if Q * Fy / Fe <= 2.25 else 0.877 * Fe
     Qs = Qa = 1.0
     if p["kind"] == "W":
@@ -77,7 +91,7 @@ def check(p, s, ln, dem):
     # flexure
     Mp = Fy * s["Zx"]
     Lb = ln["Lb"]; whole = Lb >= L - 1e-6
-    Cb = 12.5 * Mabs / (2.5 * Mabs + 3 * MA + 4 * MB + 3 * MC) if whole and not ln.get("cantilever") and Mabs > 1e-9 else 1.0
+    Cb = min(3.0, 12.5 * Mabs / (2.5 * Mabs + 3 * MA + 4 * MB + 3 * MC)) if whole and not ln.get("cantilever") and Mabs > 1e-9 else 1.0
     if p["kind"] == "W":
         Lp = 1.76 * s["ry"] * rt; jc = s["J"] / (s["Sx"] * s["ho"])
         Lr = 1.95 * s["rts"] * E / (0.7 * Fy) * math.sqrt(jc + math.sqrt(jc * jc + 6.76 * (0.7 * Fy / E) ** 2))
@@ -90,7 +104,7 @@ def check(p, s, ln, dem):
             Mn = min(Mn, Mp - (Mp - 0.7 * Fy * s["Sx"]) * (lf - 0.38 * rt) / (rt - 0.38 * rt) if lf <= rt else 0.9 * E * kc * s["Sx"] / lf**2)
     elif p["kind"] == "SHS":
         l = (p["B"] - 3 * p["t"]) / p["t"]
-        Mn = Mp if l <= 1.12 * rt else min(Mp, Mp - (Mp - Fy * s["Sx"]) * (3.57 * l / rt - 4.0)) if l <= 1.4 * rt else 0.8 * Fy * s["Sx"]
+        Mn = Mp if l <= 1.12 * rt else min(Mp, Mp - (Mp - Fy * s["Sx"]) * (3.57 * l / rt - 4.0)) if l <= 1.4 * rt else min(Mp, Fy * seff(p["B"], p["t"], Fy))
     else:
         l = p["D"] / p["t"]
         Mn = Mp if l <= 0.07 * E / Fy else (0.021 * E / l + Fy) * s["Sx"] if l <= 0.31 * E / Fy else 0.33 * E / l * s["Sx"]
@@ -109,7 +123,7 @@ def check(p, s, ln, dem):
     # combined
     inter = 0.0
     if Nc > 0:
-        Pe1 = math.pi**2 * E * s["Ix"] / (ln["kx"] * L) ** 2
+        Pe1 = math.pi**2 * 0.8 * tau * E * s["Ix"] / L ** 2
         M1, M2 = (Ma, Mb) if abs(Ma) <= abs(Mb) else (Mb, Ma)
         transverse = any(abs(l["qy1"]) > 1e-12 or abs(l["qy2"]) > 1e-12 for l in dem["loads"])
         Cm = 1.0 if transverse or abs(M2) < 1e-9 else 0.6 - 0.4 * (1 if M1 * M2 < 0 else -1) * abs(M1 / M2)
@@ -125,9 +139,15 @@ worst, n = 0.0, 0
 for m in data:
     p = m["p"]; s = props(p["d"], p["bf"], p["tw"], p["tf"]) if p["kind"] == "W" else tube(p)
     for c in m["all"]:
-        r = check(p, s, m["len"], c["demand"]); worst = max(worst, abs(r - c["ratio"]) / max(c["ratio"], 1e-9)); n += 1
+        r = check(p, s, m["len"], c["demand"], c["tau"]); worst = max(worst, abs(r - c["ratio"]) / max(c["ratio"], 1e-9)); n += 1
     best = max(m["all"], key=lambda c: c["ratio"])
     print(f"{m['model']}: {m['id']} {p['name']}: governing {best['combo']} ratio {best['ratio']:.4f}")
 print(f"{n} member-combination checks recalculated, worst relative difference {worst:.2e}")
+try:
+    for u in json.load(open("/tmp/sa-steel-unit.json")):
+        want = 0.9 * u["Fy"] * seff(u["B"], u["t"], u["Fy"]); d = abs(u["phiMn"] - want) / want; worst = max(worst, d); n += 1
+        print(f"slender tube {u['B']}x{u['t']}: phiMn {u['phiMn']/1e6:.3f} kN.m vs {want/1e6:.3f} by plates ({d:.1e})")
+except FileNotFoundError:
+    print("FAIL: /tmp/sa-steel-unit.json missing"); worst = 1
 print("ALL PASS" if worst < 1e-6 else "FAIL")
 sys.exit(0 if worst < 1e-6 else 1)

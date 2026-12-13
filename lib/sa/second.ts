@@ -124,7 +124,7 @@ export function buckling(model: SaModel, axial: Record<string, number>, seg = SE
 // ---- Frame-level runs for the Structural Analysis page ----
 
 /** Stiffness reduced as the design codes ask for strength checks from a second-order analysis: steel 0.8 EA and EI
- *  (AISC 360 C2.3, τb = 1), RC columns 0.70 Ig and RC beams 0.35 Ig (NSCP 406.6.3.1.1, with A unchanged). Custom
+ *  (NSCP 2015 Appendix A-7.3, p. 5-157, with τb = 1), RC columns 0.70 Ig and RC beams 0.35 Ig (NSCP 406.6.3.1.1, with A unchanged). Custom
  *  sections are left as entered. */
 export function reducedModel(m: UModel): UModel {
   return { ...m, members: m.members.map((b) => {
