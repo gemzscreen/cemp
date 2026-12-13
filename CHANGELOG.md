@@ -2,6 +2,14 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.23.0: Structural Analysis SA-10 - RC column design (2026-12-13)
+
+- RC column design on `/analysis`: tied rectangular columns with bars on each face and side, designed (or checked when given) for every LRFD combination: P-M interaction by strain compatibility with φPn,max = 0.65 × 0.80 Po, the non-sway moment magnifier δns with M2,min, shear with axial force, and bar ratio, bar spacing and tie spacing (NSCP 2015 Vol. 1).
+- P-M interaction diagram for each column with every combination's (Mc, Pu) point.
+- Each RC member has a beam or column role; the default is column when the member is closer to vertical than horizontal, so the RC beam panel now lists beams only. k for columns reuses the member's K value.
+- The printed calculation sheet adds an RC column design section with the P-M diagram and the working.
+- Checks: `scripts/sa-col-check.ts` (Po and φPn,max against the STRUCTEST column card for 528 sections, hand points, magnifier, design) and `scripts/sa-col-check.py` (an independent fibre-model recalculation).
+
 ## v2.22.0: Structural Analysis SA-09 - RC beam design (2026-12-13)
 
 - New `lib/sa/rc.ts`: bending per face (422.2, 409.3.3, 409.6.1, singly reinforced, as the Beam Optimizer and STRUCTEST), shear with axial force (422.5.5.1, 422.5.6.1, 422.5.7.1, 409.6.3, 409.7.6.2.2), bar fit (425.2.1, 424.3.2), and bar design for what the user leaves blank. `rcChecks` in `lib/sa/design.ts` runs every RC member over the LRFD combinations.

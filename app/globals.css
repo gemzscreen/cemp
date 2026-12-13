@@ -1127,3 +1127,10 @@ html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
 /* v2.22.0 (SA-09): RC beam design */
 .sa-rc-bars { white-space: nowrap; }
 .sa-rc-bars select { font-size: 0.85em; padding: 2px 4px; }
+.sa-pm-wrap { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-start; margin: .3rem 0; }
+.sa-pm { max-width: 100%; height: auto; flex: none; }
+.sa-pm-axis { stroke: currentColor; stroke-opacity: .35; stroke-width: 1; }
+.sa-pm-curve { fill: none; stroke: #1c7ed6; stroke-width: 2; }
+.sa-pm-pt { fill: currentColor; fill-opacity: .45; }
+.sa-pm-gov { fill: #c92a2a; }
+.sa-pm-lbl { font-size: 10px; fill: currentColor; fill-opacity: .7; }

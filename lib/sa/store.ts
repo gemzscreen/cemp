@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { UModel } from "./ui";
 import { LOAD_CASES, type LoadCase } from "./combos";
 import { BAR_SIZES, N_MAX, STIRRUP_SIZES, type RcBars } from "./rc";
+import { COL_BAR_SIZES, LAYOUTS, type ColBars } from "./rccol";
 
 export const FORMAT = "cemp-sa/1";
 export type SavedModel = { id: string; name: string; model: UModel; updated: string; where: "device" | "account" };
@@ -40,6 +41,16 @@ export function parseModel(x: unknown): UModel | null {
     for (const [k, x] of Object.entries(set)) if (x != null) (rc as Record<string, number>)[k] = x;
     return Object.keys(rc).length ? { rc } : {};
   };
+  const colBars = (v: unknown) => {
+    if (!v || typeof v !== "object") return {};
+    const o = v as Record<string, unknown>, c: ColBars = {};
+    const lay = LAYOUTS.some(([nf]) => nf === o.nf) ? (o.nf as number) : undefined, side = LAYOUTS.some(([, ns]) => ns === o.ns) ? (o.ns as number) : undefined;
+    const set = { nf: lay, ns: side, db: typeof o.db === "number" && (COL_BAR_SIZES as readonly number[]).includes(o.db) ? o.db : undefined,
+      ds: typeof o.ds === "number" && (STIRRUP_SIZES as readonly number[]).includes(o.ds) ? o.ds : undefined,
+      s: typeof o.s === "number" && Number.isFinite(o.s) && o.s >= 50 && o.s <= 600 ? o.s : undefined };
+    for (const [k, x] of Object.entries(set)) if (x != null) (c as Record<string, number>)[k] = x;
+    return Object.keys(c).length ? { col: c } : {};
+  };
   const pos = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max;
   return {
     ...(m.selfWeight === true ? { selfWeight: true } : {}),
@@ -47,7 +58,7 @@ export function parseModel(x: unknown): UModel | null {
     nodes: m.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y })),
     members: m.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I, ra: !!b.ra, rb: !!b.rb,
       ...(num(b.g) && (b.g as number) >= 0 ? { g: b.g } : {}), ...(typeof b.sec === "string" && b.sec.length <= 40 ? { sec: b.sec } : {}),
-      ...(pos(b.kx, 10) ? { kx: b.kx } : {}), ...(pos(b.ly, 1000) ? { ly: b.ly } : {}), ...(pos(b.lb, 1000) ? { lb: b.lb } : {}), ...rcBars(b.rc) })),
+      ...(pos(b.kx, 10) ? { kx: b.kx } : {}), ...(pos(b.ly, 1000) ? { ly: b.ly } : {}), ...(pos(b.lb, 1000) ? { lb: b.lb } : {}), ...rcBars(b.rc), ...(b.rcRole === "beam" || b.rcRole === "column" ? { rcRole: b.rcRole } : {}), ...colBars(b.col) })),
     supports: m.supports.map((s) => ({ node: s.node, kind: s.kind })),
     loads: m.loads.map((l, i) => ({ key: typeof l.key === "string" ? l.key : `L${i + 1}`, node: l.node, Fx: l.Fx, Fy: l.Fy, Mz: l.Mz, ...lc(l.lc) })),
     mloads: m.mloads.map((l, i) => {

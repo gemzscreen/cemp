@@ -7,9 +7,10 @@ import SaSteps from "@/components/SaSteps";
 import FrameSvg, { type View } from "@/components/SaFrameSvg";
 import SaCalcSheet from "@/components/SaCalcSheet";
 import SaSteelChecks from "@/components/SaSteelChecks";
-import { rcChecks, steelChecks } from "@/lib/sa/design";
+import { colChecks, rcChecks, steelChecks } from "@/lib/sa/design";
 import { rcOf } from "@/lib/sa/rc";
 import SaRcChecks from "@/components/SaRcChecks";
+import SaRcColumns from "@/components/SaRcColumns";
 import { steelProps } from "@/lib/sa/steel";
 import { buildSaWorkbook } from "@/lib/sa/xlsx";
 import { APP_VERSION } from "@/lib/modules";
@@ -149,6 +150,8 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const lrfdRuns = useMemo(() => (hasSteel || hasRc ? solveCombos(model, combos.filter((c) => c.method === "LRFD")) : null), [model, combos, hasSteel, hasRc]);
   const steel = useMemo(() => (hasSteel && lrfdRuns ? steelChecks(model, lrfdRuns) : null), [model, lrfdRuns, hasSteel]);
   const rc = useMemo(() => (hasRc && lrfdRuns ? rcChecks(model, lrfdRuns) : null), [model, lrfdRuns, hasRc]);
+  const setRole = (id: string, role: "beam" | "column") => upd((m) => ({ ...m, members: m.members.map((b) => (b.id === id ? { ...b, rcRole: role } : b)) }));
+  const cols = useMemo(() => (hasRc && lrfdRuns ? colChecks(model, lrfdRuns) : null), [model, lrfdRuns, hasRc]);
 
   const nodeAt = (id: string) => model.nodes.find((n) => n.id === id);
 
@@ -297,7 +300,14 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
 
       {hasRc && (
         <SaRcChecks model={model} design={rc} sel={sel} setSel={setSel}
+          setRole={setRole}
           setBars={(id, bars) => upd((m) => ({ ...m, members: m.members.map((b) => { if (b.id !== id) return b; const { rc: _old, ...rest } = b; return Object.keys(bars).length ? { ...rest, rc: bars } : rest; }) }))} />
+      )}
+
+      {hasRc && (
+        <SaRcColumns design={cols} sel={sel} setSel={setSel} setRole={setRole}
+          setK={(id, k) => upd((m) => ({ ...m, members: m.members.map((b) => { if (b.id !== id) return b; const { kx: _old, ...rest } = b; return k == null ? rest : { ...rest, kx: k }; }) }))}
+          setCol={(id, col) => upd((m) => ({ ...m, members: m.members.map((b) => { if (b.id !== id) return b; const { col: _old, ...rest } = b; return Object.keys(col).length ? { ...rest, col } : rest; }) }))} />
       )}
 
       {ok && !env && (
@@ -452,7 +462,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         <div className="sa-calc-wrap">
           <SaCalcSheet name={name.trim()} date={longDate()} version={APP_VERSION} model={model} ok={ok} env={env}
             label={env ? `${envMethod} envelope of ${env.n} combinations` : showLabel || "All loads together, unfactored"}
-            combos={combos} cases={cases} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} steel={steel} rc={rc} />
+            combos={combos} cases={cases} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} steel={steel} rc={rc} cols={cols} />
         </div>
       )}
     </div>

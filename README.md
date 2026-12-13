@@ -91,6 +91,7 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v2.20.0 | Structural Analysis SA-07: Excel export with live formulas, A4 calculation sheet ✅ |
 | v2.21.0 | Structural Analysis SA-08: steel member checks (NSCP 2015 Ch. 5 / AISC 360-10, LRFD) ✅ |
 | v2.22.0 | Structural Analysis SA-09: RC beam design (NSCP 2015 Vol. 1, LRFD) ✅ |
+| v2.23.0 | Structural Analysis SA-10: RC column design, P-M interaction (NSCP 2015 Vol. 1, LRFD) ✅ |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |
