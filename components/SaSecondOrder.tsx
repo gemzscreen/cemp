@@ -8,21 +8,22 @@ import type { UModel } from "@/lib/sa/ui";
 const f = (x: number, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : "∞");
 
 /** The frame (grey) and a buckled shape scaled to a tenth of the frame's size. */
-export function BuckleSvg({ model, mode, width = 360, height = 240 }: { model: UModel; mode: ModeShape; width?: number; height?: number }) {
+export function BuckleSvg({ model, mode, width = 360, height = 240, label }: { model: UModel; mode: ModeShape; width?: number; height?: number; label?: string }) {
+  const text = label ?? `λ = ${f(mode.factor, 3)}`;
   const xs = model.nodes.map((n) => n.x * 1000), ys = model.nodes.map((n) => n.y * 1000);
   const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
   const span = Math.max(maxx - minx, maxy - miny, 1), amp = 0.12 * span, pad = 0.18 * span;
   const sc = Math.min((width - 20) / (maxx - minx + 2 * pad), (height - 20) / (maxy - miny + 2 * pad));
   const X = (x: number) => width / 2 + (x - (minx + maxx) / 2) * sc, Y = (y: number) => height / 2 - (y - (miny + maxy) / 2) * sc;
   return (
-    <svg className="sa-buckle" viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={`Buckled shape at load factor ${f(mode.factor, 3)}`}>
+    <svg className="sa-buckle" viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={label ? `Mode shape, ${label}` : `Buckled shape at load factor ${f(mode.factor, 3)}`}>
       {Object.entries(mode.members).map(([id, p]) => (
         <g key={id}>
           <line className="sa-buckle-frame" x1={X(p[0].x)} y1={Y(p[0].y)} x2={X(p[p.length - 1].x)} y2={Y(p[p.length - 1].y)} />
           <polyline className="sa-buckle-mode" points={p.map((q) => `${X(q.x + amp * q.ux).toFixed(1)},${Y(q.y + amp * q.uy).toFixed(1)}`).join(" ")} />
         </g>
       ))}
-      <text x={8} y={height - 8} className="sa-pm-lbl">λ = {f(mode.factor, 3)}</text>
+      <text x={8} y={height - 8} className="sa-pm-lbl">{text}</text>
     </svg>
   );
 }

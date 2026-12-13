@@ -12,6 +12,8 @@ import { rcOf } from "@/lib/sa/rc";
 import SaRcChecks from "@/components/SaRcChecks";
 import SaRcColumns from "@/components/SaRcColumns";
 import SaSecondOrder from "@/components/SaSecondOrder";
+import SaModal, { type ModalUi } from "@/components/SaModal";
+import { modalOf } from "@/lib/sa/modal";
 import { solveSecond } from "@/lib/sa/second";
 import { steelProps } from "@/lib/sa/steel";
 import { buildSaWorkbook } from "@/lib/sa/xlsx";
@@ -154,6 +156,8 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const [so, setSo] = useState({ open: false, reduce: true, use: false });
   const lrfdCombos = useMemo(() => combos.filter((c) => c.method === "LRFD"), [combos]);
   const secondRuns = useMemo(() => (so.open && lrfdCombos.length ? solveSecond(model, lrfdCombos, so.reduce) : null), [so.open, so.reduce, model, lrfdCombos]);
+  const [mo, setMo] = useState<ModalUi>({ open: false, sw: null, L: 0, n: 6 });
+  const modalRes = useMemo(() => (mo.open ? modalOf(model, { selfWeight: mo.sw ?? !!model.selfWeight, factors: { D: 1, L: mo.L } }, mo.n) : null), [mo, model]);
   const useSecond = so.use && !!secondRuns;
   const designRuns = useSecond ? secondRuns : lrfdRuns;
   const steel = useMemo(() => (hasSteel && designRuns ? steelChecks(model, designRuns) : null), [model, designRuns, hasSteel]);
@@ -300,10 +304,11 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
 
       {ok && (env ? <EnvResults env={env} model={model} sel={sel} setSel={setSel} /> : <Results ok={ok} model={model} unit={unit} sel={sel} setSel={setSel} />)}
 
-      {ok && (
+      {ok && (<>
         <SaSecondOrder model={model} runs={secondRuns} open={so.open} setOpen={(open) => setSo((v) => ({ ...v, open }))}
           reduce={so.reduce} setReduce={(reduce) => setSo((v) => ({ ...v, reduce }))} useIt={so.use} setUseIt={(use) => setSo((v) => ({ ...v, use }))} />
-      )}
+        <SaModal model={model} ui={mo} setUi={setMo} res={modalRes} />
+      </>)}
 
       {hasSteel && (
         <SaSteelChecks second={useSecond} model={model} design={steel} sel={sel} setSel={setSel}
@@ -475,7 +480,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         <div className="sa-calc-wrap">
           <SaCalcSheet name={name.trim()} date={longDate()} version={APP_VERSION} model={model} ok={ok} env={env}
             label={env ? `${envMethod} envelope of ${env.n} combinations` : showLabel || "All loads together, unfactored"}
-            combos={combos} cases={cases} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} steel={steel} rc={rc} cols={cols} second={secondRuns} secondUsed={useSecond} secondReduce={so.reduce} />
+            combos={combos} cases={cases} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} steel={steel} rc={rc} cols={cols} second={secondRuns} secondUsed={useSecond} secondReduce={so.reduce} modal={modalRes} modalL={mo.L} />
         </div>
       )}
     </div>
