@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { analyse, type SaOk, type SaResult } from "@/lib/sa";
 import SaSteps from "@/components/SaSteps";
 import OfflineButton from "@/components/OfflineButton";
+import { GROUPS, LIBRARY, memberProps, sectionBy, selfWeight } from "@/lib/sa/library";
 import {
   cloudDelete, cloudList, cloudSave, deviceDelete, deviceList, deviceSave, draftLoad, draftSave, fromFile, toFile, type SavedModel,
 } from "@/lib/sa/store";
@@ -353,7 +354,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
             );
           })}
         </svg>
-        <div className="tb-hint">{result.ok ? viewNote + zeroNote : <span className="sa-err">{result.reason}</span>}</div>
+        <div className="tb-hint">{result.ok ? viewNote + zeroNote + (model.selfWeight ? " · self-weight included" : "") : <span className="sa-err">{result.reason}</span>}</div>
       </div>
 
       <div className="sa-file panel">
@@ -417,7 +418,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
 
         {tab === "members" && (
           <div className="tbl-wrap"><table className="sa-tbl">
-            <thead><tr><th>Member</th><th>From</th><th>To</th><th>E (MPa)</th><th>A (mm²)</th><th>I (×10⁶ mm⁴)</th><th title="Pinned at the start">Pin start</th><th title="Pinned at the end">Pin end</th><th /></tr></thead>
+            <thead><tr><th>Member</th><th>From</th><th>To</th><th>Section</th><th>E (MPa)</th><th>A (mm²)</th><th>I (×10⁶ mm⁴)</th><th title="Unit weight, for self-weight">γ (kN/m³)</th><th title="Pinned at the start">Pin start</th><th title="Pinned at the end">Pin end</th><th /></tr></thead>
             <tbody>{model.members.map((b, i) => {
               const set = (p: Partial<typeof b>) => upd((m) => ({ ...m, members: m.members.map((q) => (q.id === b.id ? { ...q, ...p } : q)) }));
               const nodeSel = (v: string, k: "a" | "b") => (
@@ -426,16 +427,21 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
               return (
                 <tr key={i} className={sel?.kind === "member" && sel.id === b.id ? "on" : ""} onClick={() => setSel({ kind: "member", id: b.id })}>
                   <td><b>{b.id}</b></td><td>{nodeSel(b.a, "a")}</td><td>{nodeSel(b.b, "b")}</td>
-                  <td><Num v={b.E} set={(E) => set({ E })} w="6.5rem" /></td>
-                  <td><Num v={b.A} set={(A) => set({ A })} w="6rem" /></td>
-                  <td><Num v={b.I} set={(I) => set({ I })} w="5.5rem" /></td>
+                  <td><select className="sa-sec" value={sectionBy(b.sec) ? b.sec : ""} onChange={(e) => { const lib = sectionBy(e.target.value); if (lib) set(memberProps(lib)); else set({ sec: undefined }); }}>
+                    <option value="">Custom</option>
+                    {GROUPS.map((g) => <optgroup key={g} label={g}>{LIBRARY.filter((x) => x.group === g).map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</optgroup>)}
+                  </select></td>
+                  <td><Num v={b.E} set={(E) => set({ E, sec: undefined })} w="6.5rem" /></td>
+                  <td><Num v={b.A} set={(A) => set({ A, sec: undefined })} w="6rem" /></td>
+                  <td><Num v={b.I} set={(I) => set({ I, sec: undefined })} w="5.5rem" /></td>
+                  <td><Num v={b.g ?? 77} set={(g) => set({ g })} w="4rem" /></td>
                   <td><input type="checkbox" checked={b.ra} onChange={(e) => set({ ra: e.target.checked })} /></td>
                   <td><input type="checkbox" checked={b.rb} onChange={(e) => set({ rb: e.target.checked })} /></td>
                   <td><button type="button" className="sa-x" aria-label={`Remove member ${b.id}`} onClick={() => upd((m) => ({ ...m, members: m.members.filter((q) => q.id !== b.id), mloads: m.mloads.filter((l) => l.member !== b.id) }))}>×</button></td>
                 </tr>);
             })}</tbody>
           </table><button type="button" className="chip sa-add" onClick={addMember} disabled={model.nodes.length < 2}>＋ Member</button>
-          <p className="fine">Steel E = 200,000 MPa; concrete about 4,700√f′c MPa (NSCP 419.2.2.1). A pinned end carries no moment.</p></div>
+          <p className="fine">Pick a section to fill E, A, I and γ: W shapes and tubes in structural steel (E 200,000 MPa, γ 77 kN/m³), RC rectangles with E = 4,700√f′c (NSCP 419.2.2.1) and γ 23.6 kN/m³ (NSCP Table 204-1). Properties are from nominal plate sizes with fillets ignored, and RC uses the gross section; for cracked RC stiffness reduce I yourself (NSCP 406.6.3.1.1: 0.35 Ig beams, 0.70 Ig columns). A pinned end carries no moment.</p></div>
         )}
 
         {tab === "supports" && (
@@ -454,6 +460,11 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
 
         {tab === "loads" && (
           <div className="tbl-wrap">
+            <label className="sa-sw"><input type="checkbox" checked={!!model.selfWeight} onChange={(e) => upd((m) => ({ ...m, selfWeight: e.target.checked }))} />
+              Include self-weight <small>{(() => {
+                const W = model.members.reduce((t, b) => { const A = model.nodes.find((n) => n.id === b.a), B = model.nodes.find((n) => n.id === b.b); return A && B ? t + selfWeight(b.A, b.g ?? 77) * Math.hypot(B.x - A.x, B.y - A.y) : t; }, 0);
+                return `(γ × A on every member, ${f(W, 2)} kN in all)`;
+              })()}</small></label>
             <h3 className="sa-h3">Loads at nodes</h3>
             <table className="sa-tbl">
               <thead><tr><th>Node</th><th>Fx (kN)</th><th>Fy (kN)</th><th>Mz (kN·m)</th><th /></tr></thead>

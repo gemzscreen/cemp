@@ -14,15 +14,16 @@ export const DIR_LABEL: Record<LoadDir, string> = {
 };
 
 export type UNode = { id: string; x: number; y: number };                       // m
-export type UMember = { id: string; a: string; b: string; E: number; A: number; I: number; ra: boolean; rb: boolean }; // MPa, mm², ×10⁶ mm⁴
+export type UMember = { id: string; a: string; b: string; E: number; A: number; I: number; ra: boolean; rb: boolean; g?: number; sec?: string }; // MPa, mm², ×10⁶ mm⁴, γ kN/m³, library key
 export type USupport = { node: string; kind: SupportKind };
 export type ULoad = { key: string; node: string; Fx: number; Fy: number; Mz: number };   // kN, kN·m
 export type UMLoad =
   | { key: string; member: string; kind: "dist"; dir: LoadDir; w1: number; w2: number; from: number; to: number | null } // kN/m, m (to null = end)
   | { key: string; member: string; kind: "point"; dir: LoadDir; P: number; at: number };                                 // kN, m
-export type UModel = { nodes: UNode[]; members: UMember[]; supports: USupport[]; loads: ULoad[]; mloads: UMLoad[] };
+export type UModel = { nodes: UNode[]; members: UMember[]; supports: USupport[]; loads: ULoad[]; mloads: UMLoad[]; selfWeight?: boolean };
 
-export const DEFAULT_SECTION = { E: 200000, A: 5000, I: 100 }; // steel, mid-size section
+export const DEFAULT_SECTION = { E: 200000, A: 5000, I: 100, g: 77 }; // steel, mid-size section (γ kN/m³)
+export const DEFAULT_GAMMA = 77;
 
 const SUP: Record<SupportKind, { ux?: true; uy?: true; rz?: true }> = {
   fixed: { ux: true, uy: true, rz: true }, pin: { ux: true, uy: true }, rollerY: { uy: true }, rollerX: { ux: true },
@@ -38,6 +39,11 @@ export function toEngine(m: UModel): SaModel {
       ...(isX ? { wx1: l.w1, wx2: l.w2 } : { wy1: l.w1, wy2: l.w2 }),
     };
   });
+  // Self-weight: γ (kN/m³) × A (m²) = kN/m = N/mm, downward, per metre of member length.
+  if (m.selfWeight) for (const b of m.members) {
+    const w = -(b.g ?? DEFAULT_GAMMA) * b.A * 1e-6;
+    if (w) memberLoads.push({ member: b.id, kind: "dist", axes: "global", wy1: w, wy2: w });
+  }
   return {
     nodes: m.nodes.map((n) => ({ id: n.id, x: n.x * 1000, y: n.y * 1000 })),
     members: m.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I * 1e6, releaseA: b.ra, releaseB: b.rb })),
@@ -54,7 +60,7 @@ export function fromEngine(e: SaModel): UModel {
     s.ux === true && s.uy === true && s.rz === true ? "fixed" : s.ux === true && s.uy === true ? "pin" : s.uy === true ? "rollerY" : s.ux === true ? "rollerX" : null;
   return {
     nodes: e.nodes.map((n) => ({ id: n.id, x: +(n.x / 1000).toFixed(6), y: +(n.y / 1000).toFixed(6) })),
-    members: e.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I / 1e6, ra: !!b.releaseA, rb: !!b.releaseB })),
+    members: e.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I / 1e6, ra: !!b.releaseA, rb: !!b.releaseB, g: DEFAULT_GAMMA })),
     supports: e.supports.flatMap((s) => { const kd = kind(s); return kd ? [{ node: s.node, kind: kd }] : []; }),
     loads: e.loads.map((l) => ({ key: `L${++k}`, node: l.node, Fx: (l.Fx ?? 0) / 1000, Fy: (l.Fy ?? 0) / 1000, Mz: (l.Mz ?? 0) / 1e6 })),
     mloads: (e.memberLoads ?? []).map((l): UMLoad => {
