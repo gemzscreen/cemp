@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.1.0: Structural Analysis SA-16 - rotating 3D viewer (2026-12-13)
+
+- `components/Sa3dViewer.tsx` replaces the fixed isometric drawing in the 3D preview. Plain SVG, no WebGL and no new package (Three.js was not approved).
+- Turn by dragging (mouse, one finger or pen, via pointer events), zoom by pinch, wheel or the +/− buttons, arrow keys and +/− when the drawing has focus, Escape to clear the pick. Quick views: 3D (isometric), Front (X-Y), Plan (X-Z), Side (Z-Y), and Reset.
+- Members are drawn back to front; truss bars dashed; supports as gold squares; an axis triad in the corner; optional labels. The deflected shape is drawn over the original (dashed), with its scale shown.
+- Colour members by Mz, My, torsion, axial force or the larger node movement, with a key.
+- Pick a member in the drawing (a wide invisible hit line makes taps easy) or in the members table: a card shows its length, local axes, and N, Vy, Vz, T, My, Mz at both ends with the smallest and largest along it.
+- `lib/sa/view3d.ts`: view matrix from yaw and pitch, projection, preset views, colour scale. `scripts/sa-3d-check.ts` adds 14 checks (rotations orthonormal and right-handed, the preset views, equal axis lengths in the isometric view, pitch limits, built-in models solve): 80 in all.
+
 ## v3.0.0: Structural Analysis SA-15 - 3D frame engine (2026-12-13)
 
 - New `lib/sa/frame3d.ts` (`analyse3`): 3D direct stiffness method, 6 DOF per node (ux, uy, uz, rx, ry, rz). Members are Euler-Bernoulli beams with St Venant torsion (E, G, A, Iy, Iz, J) or axial-only truss bars. Global axes as in 2D (X right, Y up, Z towards the viewer), so a 2D model is the plane Z = 0.

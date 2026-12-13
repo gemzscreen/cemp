@@ -1157,3 +1157,23 @@ html[data-theme="dark"] :is(.sa-pm, .sa-buckle) { background: #fff; border-radiu
 .sa-3d{margin-top:16px}
 .sa-3d summary{cursor:pointer}
 .sa-3d svg{max-width:100%;height:auto}
+/* v3.1.0 (SA-16): rotating 3D viewer */
+.sa-3dv{margin:.5rem 0}
+.sa-3dv-bar,.sa-3d-opts{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.4rem 0}
+.sa-3dv-bar .chip{cursor:pointer;background:var(--card);color:var(--ink)}
+.sa-3dv-svg{display:block;width:100%;max-width:560px;height:auto;aspect-ratio:7/5;background:var(--soft);border:1px solid var(--line);border-radius:8px;touch-action:none;user-select:none;cursor:grab}
+.sa-3dv-svg:active{cursor:grabbing}
+.sa-3dv-svg:focus-visible{outline:2px solid var(--safe);outline-offset:2px}
+.sa-3dv-ghost{stroke:var(--muted);stroke-opacity:.35;stroke-width:1;stroke-dasharray:3 3}
+.sa-3dv-m{stroke:var(--ink);stroke-width:2.2;stroke-linecap:round}
+.sa-3dv-m.truss{stroke-dasharray:6 3}
+.sa-3dv-m.on{stroke:#c92a2a;stroke-width:4}
+.sa-3dv-hit{stroke:transparent;stroke-width:14;cursor:pointer}
+.sa-3dv-sup{fill:var(--gold);stroke:var(--edge);stroke-width:1}
+.sa-3dv-axis{stroke:var(--ink-2);stroke-width:1.5}
+.sa-3dv-lbl{font-size:10px;fill:var(--ink-2);pointer-events:none}
+.sa-3dv-key span{display:inline-block;width:14px;height:8px;border-radius:2px;margin:0 .15rem;vertical-align:middle}
+.sa-3d tr{cursor:pointer}
+.sa-3d tr.on td{background:var(--safe-bg)}
+.sa-3d-card{border:1px solid var(--line);border-radius:8px;padding:.5rem .75rem;margin:.5rem 0}
+.sa-3d-card h3{display:flex;gap:.5rem;align-items:center;justify-content:space-between}
