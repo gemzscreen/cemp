@@ -11,13 +11,17 @@
 // (deflection v along y), Iy for bending in the x-z plane (deflection w along z), J the torsion constant.
 import { bandAdd, bandNew, bandSolve, rcm } from "./linalg";
 import type { Fix, Mat } from "./types";
+import type { LoadCase } from "./combos";
 
 export type Sa3Node = { id: string; x: number; y: number; z: number };
-export type Sa3Member = { id: string; a: string; b: string; E: number; G: number; A: number; Iy: number; Iz: number; J: number; roll?: number; truss?: boolean };
+export type Sa3Member = { id: string; a: string; b: string; E: number; G: number; A: number; Iy: number; Iz: number; J: number; roll?: number; truss?: boolean;
+  /** v3.2.0 (SA-17), design only: library section key and steel design lengths in mm (missing = member length, kx = 1). */
+  sec?: string; kx?: number; ly?: number; lb?: number };
 export type Sa3Support = { node: string; ux?: Fix; uy?: Fix; uz?: Fix; rx?: Fix; ry?: Fix; rz?: Fix };
-export type Sa3Load = { node: string; Fx?: number; Fy?: number; Fz?: number; Mx?: number; My?: number; Mz?: number };
+/** `lc` (v3.2.0, SA-17): the load case, default D. analyse3 applies every load at 1.0; lib/sa/design3d.ts factors them. */
+export type Sa3Load = { node: string; Fx?: number; Fy?: number; Fz?: number; Mx?: number; My?: number; Mz?: number; lc?: LoadCase };
 /** Uniform load per mm over the whole member, in local (x, y, z) or global (X, Y, Z) axes. */
-export type Sa3MemberLoad = { member: string; axes?: "local" | "global"; wx?: number; wy?: number; wz?: number };
+export type Sa3MemberLoad = { member: string; axes?: "local" | "global"; wx?: number; wy?: number; wz?: number; lc?: LoadCase };
 export type Sa3Model = { nodes: Sa3Node[]; members: Sa3Member[]; supports: Sa3Support[]; loads: Sa3Load[]; memberLoads?: Sa3MemberLoad[] };
 
 export const DOF3 = ["ux", "uy", "uz", "rx", "ry", "rz"] as const;
@@ -34,8 +38,10 @@ export type Sa3MemberForces = {
   /** End forces ON the member in local axes: [Fx, Fy, Fz, Mx, My, Mz] at a, then at b. */
   end: number[];
   N: number; T: number;
+  /** v3.2.0: the uniform load on the member in local axes (N/mm), so stationAt3 can find the forces anywhere. */
+  w: number[];
   stations: Sa3Station[];
-  /** [min, max] over the stations. */
+  /** [min, max] over the stations and, from v3.2.0, the points of zero shear where My or Mz peaks between them. */
   max: Record<"N" | "Vy" | "Vz" | "T" | "My" | "Mz", [number, number]>;
 };
 export type Sa3Ok = {
@@ -114,6 +120,15 @@ const rotVec = (R: number[][], v: number[]) => R.map((r) => dot(r, v));         
 const rotBack = (R: number[][], v: number[]) => [0, 1, 2].map((i) => R[0][i] * v[0] + R[1][i] * v[1] + R[2][i] * v[2]); // local → global
 
 const springOf = (f: Fix | undefined) => (typeof f === "number" && f > 0 ? f : 0);
+
+/** Internal forces at x from end a, from the end forces at a and the uniform local load w (equilibrium of the piece a–x). */
+function stationOf(end: number[], w: number[], x: number): Sa3Station {
+  const Fi = [-(end[0] + w[0] * x), -(end[1] + w[1] * x), -(end[2] + w[2] * x)];
+  const Mi = [-end[3], -(end[4] + x * end[2] + (w[2] * x * x) / 2), -(end[5] - x * end[1] - (w[1] * x * x) / 2)];
+  return { x, N: Fi[0], Vy: Fi[1], Vz: Fi[2], T: Mi[0], My: Mi[1], Mz: Mi[2] };
+}
+/** Internal forces anywhere along a solved member (v3.2.0). */
+export const stationAt3 = (mf: Sa3MemberForces, x: number): Sa3Station => stationOf(mf.end, mf.w, x);
 
 export function analyse3(model: Sa3Model, stations = 11): Sa3Result {
   const t0 = Date.now();
@@ -194,7 +209,7 @@ export function analyse3(model: Sa3Model, stations = 11): Sa3Result {
   const given = halfBand([...Array(nn).keys()]), ord = rcm(adj), used0 = halfBand(ord);
   const { num, count, hb } = used0.hb <= given.hb ? used0 : given;
   const order = used0.hb <= given.hb ? ord : [...Array(nn).keys()];
-  if (!count) return bad("Every degree of freedom is restrained; there is nothing to solve.");
+  // every movement held (e.g. a fixed-fixed beam): nothing moves, the member loads go straight to the supports (v3.2.0)
 
   const B = bandNew(count, hb), Ff = new Float64Array(count);
   for (let g = 0; g < ndof; g++) if (num[g] >= 0) { Ff[num[g]] = F[g]; if (spring[g]) bandAdd(B, num[g], num[g], spring[g]); }
@@ -202,7 +217,7 @@ export function analyse3(model: Sa3Model, stations = 11): Sa3Result {
     const d = dofsOf(e).map((g) => num[g]);
     for (let i = 0; i < 12; i++) if (d[i] >= 0) for (let j = i; j < 12; j++) if (d[j] >= 0 && e.kg[i][j] !== 0) bandAdd(B, d[i], d[j], e.kg[i][j]);
   }
-  const sol = bandSolve(B, [Ff]);
+  const sol = count ? bandSolve(B, [Ff]) : ({ ok: true, x: [new Float64Array(0)] } as const);
   if (!sol.ok) {
     const g = num.indexOf(sol.row), node = model.nodes[Math.floor(g / 6)].id;
     return { ok: false, code: "mechanism", reason: `The structure can move freely at node ${node} along ${DOF3[g % 6]} (a mechanism): add a support, a member or a restraint there.` };
@@ -223,13 +238,12 @@ export function analyse3(model: Sa3Model, stations = 11): Sa3Result {
     // stations along the member: equilibrium of the piece from a to x
     const w = equivalentW(e, model.memberLoads ?? []), st: Sa3Station[] = [];
     for (let s = 0; s < stations; s++) {
-      const x = (e.L * s) / (stations - 1);
-      const Fi = [-(end[0] + w[0] * x), -(end[1] + w[1] * x), -(end[2] + w[2] * x)];
-      const Mi = [-end[3], -(end[4] + x * end[2] + (w[2] * x * x) / 2), -(end[5] - x * end[1] - (w[1] * x * x) / 2)];
-      st.push({ x, N: Fi[0], Vy: Fi[1], Vz: Fi[2], T: Mi[0], My: Mi[1], Mz: Mi[2] });
+      st.push(stationOf(end, w, (e.L * s) / (stations - 1)));
     }
-    const mm = (k: keyof Sa3Station): [number, number] => [Math.min(...st.map((r) => r[k])), Math.max(...st.map((r) => r[k]))];
-    members[e.m.id] = { L: e.L, axes: e.R as [number[], number[], number[]], end, N: end[6], T: end[9], stations: st,
+    const peaks = [...st];
+    for (const [k, wk] of [[1, w[1]], [2, w[2]]]) { const x = -end[k] / wk; if (wk && x > 0 && x < e.L) peaks.push(stationOf(end, w, x)); }
+    const mm = (k: keyof Sa3Station): [number, number] => [Math.min(...peaks.map((r) => r[k])), Math.max(...peaks.map((r) => r[k]))];
+    members[e.m.id] = { L: e.L, axes: e.R as [number[], number[], number[]], end, N: end[6], T: end[9], w, stations: st,
       max: { N: mm("N"), Vy: mm("Vy"), Vz: mm("Vz"), T: mm("T"), My: mm("My"), Mz: mm("Mz") } };
     // member load resultants for the residual
     const W = rotBack(e.R, w).map((v) => v * e.L), mid = P[e.ia].map((v, i) => (v + P[e.ib][i]) / 2), mo = cross(mid, W);

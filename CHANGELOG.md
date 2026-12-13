@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.2.0: Structural Analysis SA-17 - 3D load cases, combinations and steel checks (2026-12-13)
+
+- 3D joint and member loads take a load case (`lc`: D, L, Lr, W, E; default D), as in 2D. New `lib/sa/design3d.ts`: `cases3`, `combos3` (the same NSCP 2015 203.3.1 LRFD and 203.4.1 ASD table, duplicates dropped and W and E reversed, now shared through `combosForCases` in `lib/sa/combos.ts`), `factor3`, `solveCombos3` and `envelope3` (smallest and largest N, Vy, Vz, T, My, Mz, reactions and movements with the combination that gives each).
+- Steel checks in 3D (`checkSteel3`, `steelChecks3`): the 2D checks about the strong axis (Mz, Vy) from `lib/sa/steel.ts`, plus weak-axis bending (AISC 360-16 F6 for W shapes: Mp = min(FyZy, 1.6FySy), flange local buckling), weak-axis shear (G6), B1 about each axis and the biaxial H1-1 interaction. Square and round tubes use the same capacity about both axes. Torsion is reported, not checked. With no weak-axis moment the ratio equals the 2D one.
+- `frame3d.ts`: member results carry their uniform load (`w`) and `stationAt3` gives the forces anywhere along a member; the largest moments now include the point of zero shear between stations (exact peaks). A model with every movement held (a fixed-fixed beam) now solves instead of being refused. Members take an optional library section and design lengths (`sec`, `kx`, `ly`, `lb`).
+- `from2d()` builds a 2D editor model in the plane Z = 0 (out-of-plane movements held; members drawn leftwards rolled 180° so local y and the sagging sign match 2D; a member hinged at both ends with no load along it becomes a truss bar). Single end hinges and point or partial member loads are listed as not carried yet.
+- 3D preview: a Loads picker (all loads, one case, or a combination) drives the viewer and tables; a new "Combinations, envelope and steel checks" part shows the envelope and the steel ratios with the working for a picked member. New built-in steel building (2 × 1 bays, 2 storeys, W10x33 and W12x35, D, L, Lr, W in X, E in Z).
+- Checks: `scripts/sa-3d-design-check.ts` (the 2D built-in models and validation cases the 3D engine can carry give the same answers in 3D; the dead, live and wind portal gives the same 20 combinations, answers, envelope and steel ratios; superposition of all 29 combinations of the steel building; the propped cantilever peak 9wL²/128 between stations; W12x35 Zy and Iy against the AISC Manual and the biaxial interaction by hand). `scripts/sa-3d-check.ts` now also solves the fourth built-in model (81 checks).
+
 ## v3.1.0: Structural Analysis SA-16 - rotating 3D viewer (2026-12-13)
 
 - `components/Sa3dViewer.tsx` replaces the fixed isometric drawing in the 3D preview. Plain SVG, no WebGL and no new package (Three.js was not approved).

@@ -54,7 +54,10 @@ export function nscpTable(f1: number): Combo[] {
 /** The combinations that matter for this model: lateral cases also reversed when asked, and duplicates dropped
  *  (two combinations with the same factors on every case that has load are the same check). */
 export function combosFor(m: UModel, o: DesignOpts = DEFAULT_DESIGN): Combo[] {
-  const has = presentCases(m);
+  return combosForCases(presentCases(m), o);
+}
+/** The combinations for a set of load cases that carry load (v3.2.0: shared by the 2D and 3D paths). */
+export function combosForCases(has: Set<LoadCase>, o: DesignOpts = DEFAULT_DESIGN): Combo[] {
   const out: Combo[] = [];
   for (const c of nscpTable(o.f1)) {
     out.push(c);
