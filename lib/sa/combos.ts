@@ -12,7 +12,7 @@ export const CASE_LABEL: Record<LoadCase, string> = {
 };
 export type Factors = Partial<Record<LoadCase, number>>;
 export type Combo = { id: string; name: string; method: "LRFD" | "ASD"; f: Factors };
-export type DesignOpts = { f1: 0.5 | 1; reverse: boolean };
+export type DesignOpts = { f1: 0.5 | 1; reverse: boolean; wGrade?: "A36" | "A572-50" };
 export const DEFAULT_DESIGN: DesignOpts = { f1: 0.5, reverse: true };
 
 /** Cases that carry any load in the model (self-weight counts as D). */

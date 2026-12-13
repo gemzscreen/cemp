@@ -16,7 +16,8 @@ export const DIR_LABEL: Record<LoadDir, string> = {
 };
 
 export type UNode = { id: string; x: number; y: number };                       // m
-export type UMember = { id: string; a: string; b: string; E: number; A: number; I: number; ra: boolean; rb: boolean; g?: number; sec?: string }; // MPa, mm², ×10⁶ mm⁴, γ kN/m³, library key
+export type UMember = { id: string; a: string; b: string; E: number; A: number; I: number; ra: boolean; rb: boolean; g?: number; sec?: string; // MPa, mm², ×10⁶ mm⁴, γ kN/m³, library key
+  kx?: number; ly?: number; lb?: number }; // steel checks (SA-08): K in the frame plane, out-of-plane and lateral-brace lengths in m (missing = member length)
 export type USupport = { node: string; kind: SupportKind };
 export type ULoad = { key: string; node: string; Fx: number; Fy: number; Mz: number; lc?: LoadCase };   // kN, kN·m; lc load case (default D)
 export type UMLoad =

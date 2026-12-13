@@ -28,13 +28,15 @@ export function parseModel(x: unknown): UModel | null {
   if (!m.mloads.every((l) => str(l.member) && (l.kind === "dist" ? num(l.w1) && num(l.w2) && num(l.from) : l.kind === "point" && num(l.P) && num(l.at)))) return null;
   if (m.nodes.length > 400 || m.members.length > 800) return null;
   const lc = (v: unknown) => (LOAD_CASES.includes(v as LoadCase) && v !== "D" ? { lc: v as LoadCase } : {});
-  const d = m.design as { f1?: unknown; reverse?: unknown } | undefined;
+  const d = m.design as { f1?: unknown; reverse?: unknown; wGrade?: unknown } | undefined;
+  const pos = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max;
   return {
     ...(m.selfWeight === true ? { selfWeight: true } : {}),
-    ...(d && typeof d === "object" ? { design: { f1: d.f1 === 1 ? 1 : 0.5, reverse: d.reverse !== false } } : {}),
+    ...(d && typeof d === "object" ? { design: { f1: d.f1 === 1 ? 1 : 0.5, reverse: d.reverse !== false, ...(d.wGrade === "A572-50" ? { wGrade: "A572-50" as const } : {}) } } : {}),
     nodes: m.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y })),
     members: m.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I, ra: !!b.ra, rb: !!b.rb,
-      ...(num(b.g) && (b.g as number) >= 0 ? { g: b.g } : {}), ...(typeof b.sec === "string" && b.sec.length <= 40 ? { sec: b.sec } : {}) })),
+      ...(num(b.g) && (b.g as number) >= 0 ? { g: b.g } : {}), ...(typeof b.sec === "string" && b.sec.length <= 40 ? { sec: b.sec } : {}),
+      ...(pos(b.kx, 10) ? { kx: b.kx } : {}), ...(pos(b.ly, 1000) ? { ly: b.ly } : {}), ...(pos(b.lb, 1000) ? { lb: b.lb } : {}) })),
     supports: m.supports.map((s) => ({ node: s.node, kind: s.kind })),
     loads: m.loads.map((l, i) => ({ key: typeof l.key === "string" ? l.key : `L${i + 1}`, node: l.node, Fx: l.Fx, Fy: l.Fy, Mz: l.Mz, ...lc(l.lc) })),
     mloads: m.mloads.map((l, i) => {

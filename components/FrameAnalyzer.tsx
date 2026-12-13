@@ -6,6 +6,9 @@ import { analyse, type SaOk, type SaResult } from "@/lib/sa";
 import SaSteps from "@/components/SaSteps";
 import FrameSvg, { type View } from "@/components/SaFrameSvg";
 import SaCalcSheet from "@/components/SaCalcSheet";
+import SaSteelChecks from "@/components/SaSteelChecks";
+import { steelChecks } from "@/lib/sa/design";
+import { steelProps } from "@/lib/sa/steel";
 import { buildSaWorkbook } from "@/lib/sa/xlsx";
 import { APP_VERSION } from "@/lib/modules";
 import OfflineButton from "@/components/OfflineButton";
@@ -138,6 +141,9 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const result: SaResult = envRes?.fail ? { ok: false, code: "mechanism", reason: envRes.fail } : single;
   const ok: SaOk | null = result.ok ? result : null;
   const shownView: View = ok ? (env && view === "defl" ? "M" : view) : "model";
+  // ---- steel checks (SA-08): every LRFD combination, only when a member has a steel library section ----
+  const hasSteel = model.members.some((b) => steelProps(b.sec));
+  const steel = useMemo(() => (hasSteel ? steelChecks(model, solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null), [model, combos, hasSteel]);
 
   const nodeAt = (id: string) => model.nodes.find((n) => n.id === id);
 
@@ -277,6 +283,12 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
       </div>
 
       {ok && (env ? <EnvResults env={env} model={model} sel={sel} setSel={setSel} /> : <Results ok={ok} model={model} unit={unit} sel={sel} setSel={setSel} />)}
+
+      {hasSteel && (
+        <SaSteelChecks model={model} design={steel} sel={sel} setSel={setSel}
+          setMember={(id, patch) => upd((m) => ({ ...m, members: m.members.map((b) => (b.id === id ? { ...b, ...patch } : b)) }))}
+          setGrade={(g) => upd((m) => ({ ...m, design: { ...(m.design ?? DEFAULT_DESIGN), wGrade: g } }))} />
+      )}
 
       {ok && !env && (
         <section className="sa-steps-wrap panel">
@@ -430,7 +442,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         <div className="sa-calc-wrap">
           <SaCalcSheet name={name.trim()} date={longDate()} version={APP_VERSION} model={model} ok={ok} env={env}
             label={env ? `${envMethod} envelope of ${env.n} combinations` : showLabel || "All loads together, unfactored"}
-            combos={combos} cases={cases} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} />
+            combos={combos} cases={cases} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} steel={steel} />
         </div>
       )}
     </div>

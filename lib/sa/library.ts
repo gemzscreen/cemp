@@ -29,7 +29,7 @@ export function iProps(d: number, bf: number, tw: number, tf: number) {
   return { A, I };
 }
 // AISC W shapes common in PH steel yards: [name, d, bf, tw, tf] in inches (AISC Shapes Database v15/16 nominal dimensions).
-const W_IN: [string, number, number, number, number][] = [
+export const W_IN: [string, number, number, number, number][] = [
   ["W6x9", 5.90, 3.94, 0.170, 0.215],
   ["W6x15", 5.99, 5.99, 0.230, 0.260],
   ["W8x10", 7.89, 3.94, 0.170, 0.205],

@@ -2,6 +2,13 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.21.0: Structural Analysis SA-08 - steel member checks (2026-12-13)
+
+- New `lib/sa/steel.ts` (section properties, tension D2, compression E3/E7 with slender elements, flexure F2/F3/F7/F8, shear G2/G5/G6, combined H1.1 with B1) and `lib/sa/design.ts` (checks every member over the LRFD combinations).
+- New "Steel design checks" panel (`components/SaSteelChecks.tsx`) with per-member K, brace spacing and Lb, a W grade pick (A36 or A572 Gr 50), and the working for each check. Section 5 of the printed calculation sheet lists the same.
+- Validation: `scripts/sa-steel-check.ts` (AISC design examples E.1A, F.1-1A, F.1-2B, G.1A; Truss Builder equivalence for 30 tube and pipe cases; two frames covering every branch) and `scripts/sa-steel-check.py` (independent Python recalculation of 96 member-combination checks).
+- Not included yet: second-order sway (B2) and the steel checks sheet in the Excel export.
+
 ## v2.20.0: Structural Analysis SA-07 - Excel export and calculation sheet (2026-12-13)
 - **Download Excel** (`lib/sa/xlsx.ts`, exceljs loaded on demand): sheets Summary, Nodes, Members, Supports, Loads, Case reactions, Combinations, Results and Diagrams (or Envelope stations). Member length, self-weight per metre and weight, load resultants and every combination reaction are live formulas; combination factors are blue input cells, so changing one updates its reactions. Case reactions, results and diagram stations are solver values. A4 page setup and a footer on every sheet.
 - **Print calculation sheet** (`components/SaCalcSheet.tsx`): A4 portrait, title block (name, date, blank Prepared by and Checked by, CEMP version), 1 Method and units, 2 Model (drawing, nodes and supports, members, loads, cases), 3 Load combinations, 4 Results for the view picked on the page (M, V, N figures, deflection for a single result, reactions, movements, member forces or envelope tables with the governing combination).
