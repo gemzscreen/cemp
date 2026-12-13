@@ -10,8 +10,10 @@
 import { writeFileSync } from "node:fs";
 import { analyse, type SaOk } from "../lib/sa";
 import { G_MM, modalOf } from "../lib/sa/modal";
-import { coefficients, defaultSeis, nearSource, nodeWeights, seismic, withSeismic, SOILS, type Seis, type SeisOpts } from "../lib/sa/seismic";
-import { combosFor } from "../lib/sa/combos";
+import { coefficients, defaultSeis, driftOf, nearSource, nodeWeights, rho20820, rhoFor, seismic, withSeismic, SOILS, SYSTEMS, type Seis, type SeisOpts } from "../lib/sa/seismic";
+import { combosFor, solveCombos } from "../lib/sa/combos";
+import { crackedRC } from "../lib/sa/cracked";
+import { rcRole } from "../lib/sa/design";
 import { EXAMPLES, example, toEngine, type UModel } from "../lib/sa/ui";
 
 let fails = 0, n = 0;
@@ -28,7 +30,7 @@ const keep = (name: string, m: UModel, o: SeisOpts, s: Extract<Seis, { ok: true 
 };
 
 console.log("1. Tables");
-const tab = { 2: { Ca: [0.16, 0.2, 0.24, 0.28, 0.34], Cv: [0.16, 0.2, 0.32, 0.4, 0.64] }, 4: { Ca: [0.32, 0.4, 0.4, 0.44, 0.36], Cv: [0.32, 0.4, 0.56, 0.64, 0.96] } };
+const tab = { 2: { Ca: [0.16, 0.2, 0.24, 0.28, 0.34], Cv: [0.16, 0.2, 0.32, 0.4, 0.64] }, 4: { Ca: [0.32, 0.4, 0.4, 0.44, 0.44], Cv: [0.32, 0.4, 0.56, 0.64, 0.96] } };
 for (const zone of [2, 4] as const) SOILS.forEach((soil, i) => {
   const c = coefficients({ zone, soil, source: "C", km: 20 });
   yes(`zone ${zone}, ${soil}: Ca = ${c.Ca}, Cv = ${c.Cv}`, Math.abs(c.Ca - tab[zone].Ca[i]) < 1e-12 && Math.abs(c.Cv - tab[zone].Cv[i]) < 1e-12);
@@ -81,7 +83,7 @@ console.log("3. Ten-storey steel frame, zone 2, soft soil");
   const m = frame(Array(10).fill(4), Array(10).fill(500), 200000, 400, 800), o: SeisOpts = { ...defaultSeis(mass), zone: 2, soil: "SE", sys: "st-smrf" };
   const s = ok(seismic(m, o));
   keep("ten-storey", m, o, s);
-  const TA = 0.0853 * 40 ** 0.75, V = (0.64 * 5000) / (8.5 * TA);
+  const TA = 0.0853 * 40 ** 0.75, V = (0.64 * 5000) / (8.0 * TA); // steel SMRF R = 8.0 (Table 208-11B, v3.3.0)
   near("TA = 0.0853 × 40^0.75", s.T, TA, 1e-12);
   near("V by 208-8 governs", s.V, V, 1e-12);
   yes(`governs: ${s.governs}`, s.governs === "208-8");
@@ -124,6 +126,61 @@ console.log("5. As load case E");
   }
   yes("no supports is refused", !seismic({ ...m, supports: [] }, o).ok);
   yes("a weightless frame is refused", !seismic({ ...m, loads: [] }, o).ok);
+}
+
+console.log("6. SE audit fixes (v3.3.0), values read from the NSCP 2015 PDF");
+{
+  const R = (k: string) => SYSTEMS.find((x) => x.key === k)!.R;
+  yes("Table 208-11B p. 2-224: steel SMRF R = 8.0, IMF 4.5, OMF 3.5; Table 208-11A p. 2-223: RC SMRF 8.5, IMRF 5.5, OMRF 3.5",
+    R("st-smrf") === 8.0 && R("st-imf") === 4.5 && R("st-omrf") === 3.5 && R("rc-smrf") === 8.5 && R("rc-imrf") === 5.5 && R("rc-omrf") === 3.5);
+  near("Table 208-7 p. 2-207: Ca for soil SE in zone 4 = 0.44Na (source A at 5 km, Na = 1.2)", coefficients({ zone: 4, soil: "SE", source: "A", km: 5 }).Ca, 0.44 * 1.2, 1e-12);
+  near("Table 208-7: Ca for soil SE in zone 2 stays 0.34", coefficients({ zone: 2, soil: "SE", source: "A", km: 5 }).Ca, 0.34, 1e-12);
+  const m = frame([3.5, 3.5, 3.5], [600, 600, 400]);
+  for (const k of ["rc-imrf", "rc-omrf", "st-imf", "st-omrf"]) {
+    const r = seismic(m, { ...defaultSeis(mass), sys: k });
+    yes(`${k} refused in zone 4 (NP in Tables 208-11A/B)`, !r.ok && /not permitted/.test(r.reason));
+    yes(`${k} allowed in zone 2`, seismic(m, { ...defaultSeis(mass), zone: 2, sys: k }).ok);
+  }
+  const s = ok(seismic(m, { ...defaultSeis(mass), km: 5 }));
+  near("Ev = 0.5 Ca I: zone 4, SD, Na 1.2, I 1.0 gives 0.264", s.Ev, 0.5 * 0.44 * 1.2 * 1.0, 1e-12);
+  near("rho for RC SMRF with no value entered = 1.25 (cap, 208.6.1)", s.rho, 1.25, 1e-12);
+  near("rho entered below 1.0 is kept at 1.0", rhoFor({ zone: 4, sys: "rc-smrf", rho: 0.8 }), 1, 1e-12);
+  near("rho in zone 2 is 1.0", rhoFor({ zone: 2, sys: "st-smrf" }), 1, 1e-12);
+  near("eq. 208-20: rmax 0.3, AB 400 m² gives rho = 2 − 6.1/(0.3 × 20) = 0.9833", rho20820(0.3, 400), 2 - 6.1 / 6, 1e-12);
+  const ess = ok(seismic(m, { ...defaultSeis(mass), km: 5, imp: "essential" }));
+  near("Ev uses I: essential facility gives 0.5 × 0.528 × 1.5 = 0.396", ess.Ev, 0.396, 1e-12);
+  // Steel SMRF base shear goes up by 8.5/8.0 where 2.5CaIW/R or CvIW/(RT) governs (about 6 %).
+  const st = ok(seismic(m, { ...defaultSeis(mass), sys: "st-smrf" }));
+  near("steel SMRF V uses R = 8.0", st.R, 8.0, 0);
+  // Drift, 208.6.4 and 208.6.5: ΔM = 0.7 R Δs; limit 0.025 hs for T < 0.7 s.
+  const d = driftOf(m, s); if (!d.ok) throw new Error(d.reason);
+  const r = analyse(toEngine(withSeismic(m, s), { E: 1 })) as SaOk, ux = (k: number) => Math.max(r.disp[`L${k}`].ux, r.disp[`R${k}`].ux);
+  const want = [1, 2, 3].map((k) => 0.7 * s.R * (ux(k) - (k > 1 ? ux(k - 1) : 0)));
+  near("drift storey 1: ΔM = 0.7 R (u1 − 0)", d.rows[2].dm, want[0], 1e-12);
+  near("drift storey 3: ΔM = 0.7 R (u3 − u2)", d.rows[0].dm, want[2], 1e-12);
+  near(`drift limit: T = ${s.T.toFixed(3)} s < 0.7 s gives 0.025 × 3500 mm`, d.rows[0].lim, 0.025 * 3500, 1e-12);
+  yes(`drift check flags: ${d.rows.map((x) => `${x.dm.toFixed(1)}/${x.lim.toFixed(0)} ${x.ok ? "OK" : "NG"}`).join(", ")}`, d.rows.every((x) => x.ok === Math.abs(x.dm) <= x.lim));
+  const tall = ok(seismic(frame(Array(10).fill(4), Array(10).fill(500), 200000, 400, 800), { ...defaultSeis(mass), zone: 2, soil: "SE", sys: "st-smrf" }));
+  const tallD = driftOf(frame(Array(10).fill(4), Array(10).fill(500), 200000, 400, 800), tall);
+  yes("T ≥ 0.7 s uses 0.020 hs", tallD.ok && Math.abs(tallD.rows[0].lim - 0.02 * 4000) < 1e-9);
+  yes("ten storeys, 40 m: note that the static procedure needs a regular structure (208.4.8.2)", tall.notes.length === 1 && /regular/.test(tall.notes[0]));
+  yes("three storeys, 10.5 m: no note", s.notes.length === 0);
+  const t80 = ok(seismic(frame(Array(20).fill(4), Array(20).fill(500), 200000, 400, 800), { ...defaultSeis(mass), zone: 2, soil: "SE", sys: "st-smrf" }));
+  yes("80 m: static procedure not allowed (208.4.8.2)", /not allowed/.test(t80.notes[0] ?? ""));
+}
+
+console.log("7. Cracked RC stiffness in seismic analysis (208.6.2), v3.3.0");
+{
+  const um = example("rc-two-storey"), rcm = { ...um, loads: [...um.loads, { key: "e1", node: um.nodes.find((n) => n.y > 0)!.id, Fx: 50, Fy: 0, Mz: 0, lc: "E" as const }] };
+  const cs = combosFor(rcm), u5 = cs.find((c) => c.name === "LRFD 5")!, u2 = cs.find((c) => c.name === "LRFD 2")!;
+  const runs = solveCombos(rcm, [u5, u2]), cr = crackedRC(rcm);
+  const ref5 = analyse(toEngine(cr, u5.f)) as SaOk, ref2 = analyse(toEngine(rcm, u2.f)) as SaOk;
+  const dx = (a: SaOk, b: SaOk) => Math.max(...Object.keys(a.disp).map((k) => Math.abs(a.disp[k].ux - b.disp[k].ux)));
+  yes("RC columns 0.70 Ig and beams 0.35 Ig in the cracked model", cr.members.every((b, i) => { const o = rcm.members[i]; return Math.abs(b.I / o.I - (rcRole(rcm, b.id) === "column" ? 0.7 : 0.35)) < 1e-12; }));
+  near("LRFD 5 (with E) solved on the cracked model", dx(runs[0].res as SaOk, ref5), 0, 1e-12, false);
+  near("LRFD 2 (no E) solved on the gross model", dx(runs[1].res as SaOk, ref2), 0, 1e-12, false);
+  const off = solveCombos({ ...rcm, design: { f1: 0.5, reverse: true, crackedE: false } }, [u5]);
+  near("switched off: LRFD 5 on the gross model", dx(off[0].res as SaOk, analyse(toEngine(rcm, u5.f)) as SaOk), 0, 1e-12, false);
 }
 
 writeFileSync("/tmp/sa-seismic.json", JSON.stringify(dump));

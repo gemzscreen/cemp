@@ -8,5 +8,5 @@ export { analyse3, localK3, memberAxes, equivalent3, DOF3, FORCE3, type Sa3Model
 export { bandSolve, rcm } from "./linalg";
 // v3.2.0 (SA-17): load cases, combinations, envelopes and steel checks in 3D
 export { stationAt3 } from "./frame3d";
-export { cases3, combos3, factor3, solveCombos3, envelope3, demandOf3, checkSteel3, lengths3, steelChecks3, member3Props, from2d } from "./design3d";
+export { cases3, combos3, factor3, solveCombos3, envelope3, demandOf3, checkSteel3, lengths3, steelChecks3, member3Props, from2d, accTorsion3 } from "./design3d";
 export type { Run3, Env3, Demand3, Part3, Steel3Check, MemberDesign3 } from "./design3d";

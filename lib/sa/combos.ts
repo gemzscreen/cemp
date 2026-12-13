@@ -2,8 +2,11 @@
 // Each combination is solved as its own model with factored loads (exact, and diagrams stay exact); the check script
 // confirms that this equals the factored sum of the separate load-case results (superposition, linear analysis).
 // Only D, L, Lr, W and E are modelled; F, H, T and R terms of the NSCP combinations are taken as zero.
+// v3.3.0 (SE audit): E = rho Eh + Ev in the combinations (208.6.1), 0.75Lr added to ASD 203-13 with E, alternate ASD
+// combinations 203-16 to 203-18 on request.
 import { analyse, stationAt, type SaOk, type SaResult } from "@/lib/sa";
 import { toEngine, type UModel } from "./ui";
+import { crackedRC, hasRC } from "./cracked";
 
 export type LoadCase = "D" | "L" | "Lr" | "W" | "E";
 export const LOAD_CASES: LoadCase[] = ["D", "L", "Lr", "W", "E"];
@@ -12,8 +15,16 @@ export const CASE_LABEL: Record<LoadCase, string> = {
 };
 export type Factors = Partial<Record<LoadCase, number>>;
 export type Combo = { id: string; name: string; method: "LRFD" | "ASD"; f: Factors };
-export type DesignOpts = { f1: 0.5 | 1; reverse: boolean; wGrade?: "A36" | "A572-50" };
+/** ev: the Ev factor 0.5 Ca I added to D in strength design; rho: the redundancy factor on Eh (NSCP 208.6.1). */
+export type DesignOpts = { f1: 0.5 | 1; reverse: boolean; wGrade?: "A36" | "A572-50"; ev?: number; rho?: number; alt?: boolean;
+  /** v3.3.0: RC members cracked (0.70Ig columns, 0.35Ig beams) in combinations with E (208.6.2); on unless false. */
+  crackedE?: boolean };
 export const DEFAULT_DESIGN: DesignOpts = { f1: 0.5, reverse: true };
+/** v3.3.0: when no seismic site is set, Ev = 0.5 Ca I with zone 4, soil SD, Na = 1 (Ca = 0.44) and I = 1, and
+ *  rho = 1.5, the upper bound of eq. 208-20 (NSCP 2015 Sec. 208.6.1, p. 2-219). Both are conservative defaults. */
+export const EV_DEFAULT = 0.22, RHO_DEFAULT = 1.5;
+export const evOf = (o: DesignOpts) => o.ev ?? EV_DEFAULT;
+export const rhoOf = (o: DesignOpts) => Math.min(1.5, Math.max(1, o.rho ?? RHO_DEFAULT));
 
 /** Cases that carry any load in the model (self-weight counts as D). */
 export function presentCases(m: UModel): Set<LoadCase> {
@@ -25,8 +36,11 @@ export function presentCases(m: UModel): Set<LoadCase> {
 }
 
 const E14 = 1 / 1.4;
-/** NSCP 2015 Sec. 203.3.1 (strength design / LRFD) and Sec. 203.4.1 (allowable stress design), basic combinations. */
-export function nscpTable(f1: number): Combo[] {
+/** NSCP 2015 Sec. 203.3.1 (strength design / LRFD) and Sec. 203.4.1 (allowable stress design), basic combinations.
+ *  v3.3.0: E = rho Eh + Ev (Sec. 208.6.1, eq. 208-18, p. 2-219). Ev = 0.5 Ca I D is added to the dead load effect in
+ *  strength design, so 203-5 is (1.2 + ev)D + rho E + f1 L and 203-7 is (0.9 − ev)D + rho E (Ev taken against the dead
+ *  load in the uplift case). Ev may be taken as zero in allowable stress design, so ASD uses rho Eh only. */
+export function nscpTable(f1: number, ev = 0, rho = 1): Combo[] {
   const L = (n: string, f: Factors): Combo => ({ id: `U${n}`, name: `LRFD ${n}`, method: "LRFD", f });
   const A = (n: string, f: Factors): Combo => ({ id: `S${n}`, name: `ASD ${n}`, method: "ASD", f });
   return [
@@ -35,20 +49,26 @@ export function nscpTable(f1: number): Combo[] {
     L("3a", { D: 1.2, Lr: 1.6, L: f1 }),
     L("3b", { D: 1.2, Lr: 1.6, W: 0.5 }),
     L("4", { D: 1.2, W: 1.0, L: f1, Lr: 0.5 }),
-    L("5", { D: 1.2, E: 1.0, L: f1 }),
+    L("5", { D: 1.2 + ev, E: rho, L: f1 }),
     L("6", { D: 0.9, W: 1.0 }),
-    L("7", { D: 0.9, E: 1.0 }),
+    L("7", { D: 0.9 - ev, E: rho }),
     A("1", { D: 1 }),
     A("2", { D: 1, L: 1 }),
     A("3", { D: 1, Lr: 1 }),
     A("4", { D: 1, L: 0.75, Lr: 0.75 }),
     A("5a", { D: 1, W: 0.6 }),
-    A("5b", { D: 1, E: E14 }),
+    A("5b", { D: 1, E: rho * E14 }),
     A("6a", { D: 1, W: 0.45, L: 0.75, Lr: 0.75 }),
-    A("6b", { D: 1, E: 0.75 * E14, L: 0.75 }),
+    A("6b", { D: 1, E: 0.75 * rho * E14, L: 0.75, Lr: 0.75 }),
     A("7", { D: 0.6, W: 0.6 }),
-    A("8", { D: 0.6, E: E14 }),
+    A("8", { D: 0.6, E: rho * E14 }),
   ];
+}
+/** NSCP 2015 Sec. 203.4.2 alternate basic ASD combinations 203-16 to 203-18 (p. 2-11); 203-13 to 203-15 are the same
+ *  as basic ones above. A one-third increase in allowable stress is permitted with these (it is not applied here). */
+export function nscpAlt(rho = 1): Combo[] {
+  const A = (n: string, f: Factors): Combo => ({ id: `S${n}`, name: `ASD alt ${n}`, method: "ASD", f });
+  return [A("16", { D: 1, L: 1, Lr: 1 }), A("17", { D: 1, L: 1, W: 0.6 }), A("18", { D: 1, L: 1, E: rho * E14 })];
 }
 
 /** The combinations that matter for this model: lateral cases also reversed when asked, and duplicates dropped
@@ -59,7 +79,8 @@ export function combosFor(m: UModel, o: DesignOpts = DEFAULT_DESIGN): Combo[] {
 /** The combinations for a set of load cases that carry load (v3.2.0: shared by the 2D and 3D paths). */
 export function combosForCases(has: Set<LoadCase>, o: DesignOpts = DEFAULT_DESIGN): Combo[] {
   const out: Combo[] = [];
-  for (const c of nscpTable(o.f1)) {
+  const ev = has.has("E") ? evOf(o) : 0, rho = rhoOf(o);
+  for (const c of [...nscpTable(o.f1, ev, rho), ...(o.alt ? nscpAlt(rho) : [])]) {
     out.push(c);
     if (o.reverse) for (const k of ["W", "E"] as const) if (c.f[k] && has.has(k)) out.push({ ...c, id: `${c.id}-${k}`, name: `${c.name} (−${k})`, f: { ...c.f, [k]: -(c.f[k] as number) } });
   }
@@ -80,8 +101,11 @@ export const comboText = (c: Combo, has?: Set<LoadCase>) => LOAD_CASES.filter((k
 }).join(" ");
 
 export type Run = { combo: Combo; res: SaResult };
+/** v3.3.0: combinations with E are solved with cracked RC stiffness (NSCP 208.6.2) unless design.crackedE is false. */
+export const crackedFor = (m: UModel) => ((m.design ?? DEFAULT_DESIGN).crackedE !== false && hasRC(m) ? crackedRC(m) : null);
 export function solveCombos(m: UModel, combos: Combo[]): Run[] {
-  return combos.map((combo) => ({ combo, res: analyse(toEngine(m, combo.f)) }));
+  const cr = crackedFor(m);
+  return combos.map((combo) => ({ combo, res: analyse(toEngine(cr && combo.f.E ? cr : m, combo.f)) }));
 }
 
 type Ext = { v: number; by: string };

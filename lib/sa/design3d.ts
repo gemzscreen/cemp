@@ -3,7 +3,7 @@
 // (steel.ts) and adds the weak axis: AISC 360-16 F6 bending, G6 shear and the biaxial H1-1 interaction.
 // from2d() builds a 2D model in 3D, so scripts/sa-3d-design-check.ts can show that both paths give the same answers.
 import { combosForCases, DEFAULT_DESIGN, type Combo, type DesignOpts, type Factors, type LoadCase } from "./combos";
-import { analyse3, FORCE3, stationAt3, type Sa3Member, type Sa3MemberForces, type Sa3MemberLoad, type Sa3Model, type Sa3Result, type Sa3Support } from "./frame3d";
+import { analyse3, FORCE3, stationAt3, type Sa3Load, type Sa3Member, type Sa3MemberForces, type Sa3MemberLoad, type Sa3Model, type Sa3Node, type Sa3Result, type Sa3Support } from "./frame3d";
 import { checkSteel, freeEnds, steelProps, type Demand, type Lengths, type SteelGrade, type SteelProps } from "./steel";
 import { DEFAULT_GAMMA, type UModel } from "./ui";
 
@@ -234,4 +234,29 @@ export function from2d(m: UModel): { model: Sa3Model; unsupported: string[] } {
     },
     unsupported,
   };
+}
+
+/** v3.3.0 (SE audit item 84): accidental torsion, NSCP 2015 Sec. 208.5.1.3 and 208.5.1.4 (p. 2-212 to 2-213). At each
+ *  level (nodes at one Y) the E forces Fx and Fz are summed; the mass is taken as displaced by frac (5 %) of the plan
+ *  dimension B at that level perpendicular to the force, giving a torque Mt = frac·B·F about Y. Mt is added as extra
+ *  E forces in the same direction at that level's nodes, in proportion to their distance d from the level's centre
+ *  (ΔF = Mt·d/Σd²), so the added forces sum to zero and their moment about the centre is Mt. Sign ±1 picks the side.
+ *  The torsional amplification Ax (eq. 208-7) for torsional irregularity is not applied. */
+export function accTorsion3(m: Sa3Model, sign: 1 | -1, frac = 0.05): Sa3Model {
+  const byY = new Map<number, Sa3Node[]>();
+  for (const n of m.nodes) { const k = Math.round(n.y * 1000) / 1000; byY.set(k, [...(byY.get(k) ?? []), n]); }
+  const extra: Sa3Load[] = [];
+  for (const nodes of byY.values()) {
+    const ids = new Set(nodes.map((n) => n.id)), el = m.loads.filter((l) => (l.lc ?? "D") === "E" && ids.has(l.node));
+    for (const [dir, coord] of [["Fx", "z"], ["Fz", "x"]] as const) {
+      const F = el.reduce((a, l) => a + (l[dir] ?? 0), 0);
+      if (!F) continue;
+      const cs = nodes.map((n) => n[coord]), c0 = cs.reduce((a, v) => a + v, 0) / cs.length, B = Math.max(...cs) - Math.min(...cs);
+      const s2 = cs.reduce((a, v) => a + (v - c0) ** 2, 0);
+      if (!(B > 0) || !(s2 > 0)) continue;
+      const Mt = sign * frac * B * F;
+      nodes.forEach((n, i) => { const d = cs[i] - c0, v = (Mt * d) / s2; if (v) extra.push({ node: n.id, [dir]: v, lc: "E" }); });
+    }
+  }
+  return { ...m, loads: [...m.loads, ...extra] };
 }

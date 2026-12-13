@@ -16,7 +16,7 @@ import SaModal, { type ModalUi } from "@/components/SaModal";
 import { modalOf } from "@/lib/sa/modal";
 import SaSeismic from "@/components/SaSeismic";
 import SaInfluence from "@/components/SaInfluence";
-import { defaultSeis, seismic, withSeismic, type SeisOpts } from "@/lib/sa/seismic";
+import { defaultSeis, driftOf, seismic, withSeismic, type SeisOpts } from "@/lib/sa/seismic";
 import { solveSecond } from "@/lib/sa/second";
 import { steelProps } from "@/lib/sa/steel";
 import { buildSaWorkbook } from "@/lib/sa/xlsx";
@@ -24,7 +24,7 @@ import { APP_VERSION } from "@/lib/modules";
 import OfflineButton from "@/components/OfflineButton";
 import { GROUPS, LIBRARY, memberProps, sectionBy, selfWeight } from "@/lib/sa/library";
 import {
-  CASE_LABEL, DEFAULT_DESIGN, LOAD_CASES, comboText, combosFor, envelope, presentCases, solveCombos,
+  CASE_LABEL, DEFAULT_DESIGN, LOAD_CASES, comboText, combosFor, envelope, evOf, presentCases, rhoOf, solveCombos,
   type Env, type LoadCase,
 } from "@/lib/sa/combos";
 import {
@@ -163,6 +163,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const modalRes = useMemo(() => (mo.open ? modalOf(model, { selfWeight: mo.sw ?? !!model.selfWeight, factors: { D: 1, L: mo.L } }, mo.n) : null), [mo, model]);
   const [eq, setEq] = useState<{ open: boolean; o: SeisOpts }>(() => ({ open: false, o: defaultSeis({ selfWeight: true, factors: { D: 1, L: 0 } }) }));
   const seisRes = useMemo(() => (eq.open ? seismic(model, eq.o) : null), [eq, model]);
+  const driftRes = useMemo(() => { if (!seisRes?.ok) return null; const d = driftOf(model, seisRes); return d.ok ? d.rows : null; }, [seisRes, model]);
   const seisApplied = !!seisRes?.ok && seisRes.loads.length > 0 && seisRes.loads.every((l) => model.loads.some((x) => x.key === l.key && x.lc === "E" && Math.abs(x.Fx - l.Fx) < 1e-6)) && model.loads.filter((x) => x.key.startsWith("eq-")).length === seisRes.loads.length;
   const useSecond = so.use && !!secondRuns;
   const designRuns = useSecond ? secondRuns : lrfdRuns;
@@ -314,8 +315,8 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         <SaSecondOrder model={model} runs={secondRuns} open={so.open} setOpen={(open) => setSo((v) => ({ ...v, open }))}
           reduce={so.reduce} setReduce={(reduce) => setSo((v) => ({ ...v, reduce }))} useIt={so.use} setUseIt={(use) => setSo((v) => ({ ...v, use }))} />
         <SaModal model={model} ui={mo} setUi={setMo} res={modalRes} />
-        <SaSeismic o={eq.o} setO={(o) => setEq((v) => ({ ...v, o }))} open={eq.open} setOpen={(open) => setEq((v) => ({ ...v, open }))} res={seisRes} applied={seisApplied}
-          apply={() => { if (seisRes?.ok) upd((m) => withSeismic(m, seisRes)); }} />
+        <SaSeismic o={eq.o} setO={(o) => setEq((v) => ({ ...v, o }))} open={eq.open} setOpen={(open) => setEq((v) => ({ ...v, open }))} res={seisRes} applied={seisApplied} drift={driftRes}
+          apply={() => { if (seisRes?.ok) upd((m) => ({ ...withSeismic(m, seisRes), design: { ...(m.design ?? DEFAULT_DESIGN), ev: seisRes.Ev, rho: seisRes.rho } })); }} />
         <SaInfluence model={engineModel} />
       </>)}
 
@@ -472,13 +473,20 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
                 </select></label>
               <label className="sa-sw"><input type="checkbox" checked={design.reverse} onChange={(e) => upd((m) => ({ ...m, design: { ...design, reverse: e.target.checked } }))} />
                 Also check wind and earthquake acting the other way (−W, −E)</label>
+              <label className="sa-sw"><input type="checkbox" checked={!!design.alt} onChange={(e) => upd((m) => ({ ...m, design: { ...design, alt: e.target.checked } }))} />
+                Add the alternate ASD combinations 203-16 to 203-18</label>
+              {cases.has("E") && <>
+                <label className="sa-pair">Ev factor 0.5 Ca I on D <input className="sa-num" type="number" min={0} max={1} step={0.01} value={evOf(design)} onChange={(e) => upd((m) => ({ ...m, design: { ...design, ev: Math.max(0, +e.target.value || 0) } }))} /></label>
+                <label className="sa-pair">Redundancy factor ρ <input className="sa-num" type="number" min={1} max={1.5} step={0.01} value={rhoOf(design)} onChange={(e) => upd((m) => ({ ...m, design: { ...design, rho: +e.target.value || 1 } }))} /></label>
+              </>}
             </div>
+            {cases.has("E") && <p className="fine">Earthquake combinations use E = ρEh + Ev (NSCP 2015 Sec. 208.6.1): LRFD 5 is (1.2 + {evOf(design).toFixed(3)})D + {rhoOf(design).toFixed(2)}E + f₁L and LRFD 7 is (0.9 − {evOf(design).toFixed(3)})D ± {rhoOf(design).toFixed(2)}E. ASD takes Ev as zero. The seismic panel sets both when you put its forces in; without it, Ev = 0.22 (zone 4, soil SD) and ρ = 1.5 are used. Use ρ = 1.0 when working out drift.</p>}
             <div className="tb-table"><table>
               <thead><tr><th>Combination</th><th>Factored loads</th></tr></thead>
               <tbody>{combos.map((c) => (
                 <tr key={c.id} className={showKey === `combo:${c.id}` ? "on" : ""} onClick={() => setShow(`combo:${c.id}`)}><td>{c.name}</td><td>{comboText(c, cases)}</td></tr>))}</tbody>
             </table></div>
-            <p className="fine">NSCP 2015 basic combinations, Sec. 203.3.1 for strength design (LRFD) and Sec. 203.4.1 for allowable stress design (ASD), with F, H, T and R taken as zero. Combinations that come out the same for the loads in this model are listed once. Tap a row to see its results.</p>
+            <p className="fine">NSCP 2015 basic combinations, Sec. 203.3.1 for strength design (LRFD) and Sec. 203.4.1 for allowable stress design (ASD) (p. 2-10 to 2-11), with F, H, T and R taken as zero. Combinations that come out the same for the loads in this model are listed once. Tap a row to see its results.</p>
           </div>
         )}
       </section>
