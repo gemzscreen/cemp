@@ -213,7 +213,7 @@ export default function SaCalcSheet({ name, date, version, model, ok, env, label
         return (
           <section className="sa-calc-break sa-calc-steel">
             <h2>{n}. RC column design (LRFD)</h2>
-            <p>NSCP 2015 Vol. 1, LRFD, over every LRFD combination: axial force with bending in the plane of the frame by strain compatibility (422.2, 422.4), φPn,max = 0.65 × 0.80 Po (422.4.2.1), φ from the extreme bar strain (421.2.2); non-sway moment magnifier δns with (EI)eff = 0.25 Ec Ig, ℓu taken as the member length (406.6.4); shear with axial force (422.5); bar ratio, bar spacing and tie spacing (410.6.1.1, 425.2.3, 425.7.2.1). Tied rectangular columns; fy 415 MPa, fyt 275 MPa, 40 mm cover to ties. The sway magnifier δs is not included.</p>
+            <p>NSCP 2015 Vol. 1, LRFD, over every LRFD combination: axial force with bending in the plane of the frame by strain compatibility (422.2, 422.4), φPn,max = 0.65 × 0.80 Po (422.4.2.1), φ from the extreme bar strain (421.2.2); non-sway moment magnifier δns with (EI)eff = 0.4 Ec Ig/(1 + βdns), βdns from the dead load of each combination (406.6.4.4.4a), ℓu taken as the member length (406.6.4); shear with axial force (422.5); bar ratio, bar spacing and tie spacing (410.6.1.1, 425.2.3, 425.7.2.1). Tied rectangular columns; fy 415 MPa, fyt 275 MPa, 40 mm cover to ties. The sway magnifier δs is not included.</p>
             <table className="sa-calc-tbl">
               <thead><tr><th>Member</th><th>Section</th><th>Bars</th><th>Ties</th><th>k ℓu (m)</th><th>Governs</th><th>Ratio</th></tr></thead>
               <tbody>{cols.map((d) => {

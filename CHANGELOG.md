@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.4.1: Structural Analysis audit fixes - RC columns: (EI)eff from βdns, tie size (2026-12-13)
+
+From the check of the unverified items in the SE audit of v3.2.0. Every value was read from the NSCP 2015 PDF; the printed page is given.
+
+- Moment magnifier (item 54): (EI)eff = 0.4EcIg/(1 + βdns), eq. 406.6.4.4.4a (p. 4-40). βdns is the factored dead-load axial force of the combination (its D factor alone, first order) over Pu; dead load is taken as the only sustained load. The fixed 0.25EcIg used before equals βdns = 0.6 and was too stiff where dead load is over 60% of Pu: 1.4D gives βdns = 1 and 0.2EcIg, and 1.2D + 1.6L gave 0.63 in the two-storey example.
+- Tie size (item 58): 425.7.2.2 (p. 4-170) needs 10 mm ties around bars up to 32 mm and 12 mm around 36 mm or larger. The app offers bars up to 32 mm and ties of 10 or 12 mm, so it always passed; the detailing check now tests it and the working cites it.
+- Checked and unchanged: column shear spacing d/2 ≤ 600 or d/4 ≤ 300 (item 56, Table 410.7.6.5.2, p. 4-73); Vu at the member end (item 45, 409.4.3.2, p. 4-63, conservative); Av,min always (item 46, 409.6.3.1 and Table 409.6.3.3, p. 4-64, conservative); shear with axial tension (item 47, 422.5.7.1, p. 4-145); φ with εty = fy/Es (item 59, 421.2.2.1, p. 4-140); 40 mm cover to ties (item 43, Table 420.6.1.3.1, p. 4-136, for members not exposed to weather or ground).
+- Checks: `scripts/sa-col-check.ts` ((EI)eff for βdns 0, 0.6 and 1 by hand, βdns = 1 for 1.4D, βdns by a separate 1.2D solve, tie sizes) and `scripts/sa-col-check.py` (δns recalculated with βdns).
+
 ## v3.4.0: Structural Analysis audit fixes - steel: Direct Analysis Method, design wall thickness, slender tube flange, Cb limit, NSCP clause numbers (2026-12-13)
 
 Steel fixes from the SE audit of v3.2.0. NSCP 2015 Chapter 5 follows AISC 360-05 (not 360-10), so every steel clause is now cited by its NSCP number. Every value below was read from the NSCP 2015 PDF; the printed page is given.

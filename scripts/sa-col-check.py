@@ -2,7 +2,7 @@
 # Run: npx tsx scripts/sa-col-check.ts && python3 scripts/sa-col-check.py   (must print ALL PASS)
 # A fibre model, not the closed form of lib/sa/rccol.ts: the concrete block is cut into thin strips, each bar is a point,
 # and the P-M ratio is found by its own search on the φ diagram. NSCP 2015 Vol. 1: εcu 0.003, Whitney block, β1,
-# φ 0.65 to 0.90 by εt, φPn,max = 0.65 × 0.80 Po, δns with (EI)eff = 0.25 Ec Ig and M2,min = Pu(15 + 0.03h).
+# φ 0.65 to 0.90 by εt, φPn,max = 0.65 × 0.80 Po, δns with (EI)eff = 0.4 Ec Ig/(1 + βdns) (406.6.4.4.4a) and M2,min = Pu(15 + 0.03h).
 import json, math, sys
 
 FY, ES, COVER, STRIPS = 415.0, 200000.0, 40.0, 20000
@@ -73,7 +73,8 @@ def ratio(sec, x, Mu, Pu):
 
 def magnified(sec, d, kLu):
     Ec = 4700 * math.sqrt(sec["fc"])
-    Pc = math.pi ** 2 * 0.25 * Ec * sec["b"] * sec["h"] ** 3 / 12 / kLu ** 2
+    bd = min(1.0, max(0.0, d.get("bdns", 0.6)))
+    Pc = math.pi ** 2 * 0.4 / (1 + bd) * Ec * sec["b"] * sec["h"] ** 3 / 12 / kLu ** 2
     M2, M1 = max(abs(d["Ma"]), abs(d["Mb"])), min(abs(d["Ma"]), abs(d["Mb"]))
     single = d["Ma"] * d["Mb"] >= 0
     r = (-1 if single else 1) * M1 / M2 if M2 > 0 else -1
@@ -100,6 +101,11 @@ for r in data["checks"]:
         print(f"FAIL {r['model']} {r['member']} {d['combo']}: Mc {Mc} vs {r['Mc']}")
     P = d["Pu"] if d["Pu"] > 0 else -d["Pt"]
     got = next(p["ratio"] for p in r["parts"] if p["key"] == "pm")
+    if got is None:  # JSON null = infinite: Pu above 0.75 Pc, the column buckles
+        if not math.isinf(dns):
+            fails += 1
+            print(f"FAIL {r['model']} {r['member']} {d['combo']}: infinite ratio but δns = {dns}")
+        continue
     want = ratio(r["sec"], r["bars"], Mc, P)
     e = abs(got - want) / max(want, 1e-9)
     worst_r = max(worst_r, e)
