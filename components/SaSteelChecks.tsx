@@ -53,7 +53,7 @@ export default function SaSteelChecks({ model, design, setMember, setGrade, sel,
                     {d.props.kind === "W" ? <td><Opt v={b.lb} ph={f(b.ly ?? L)} label={`Lb for ${d.id}`} set={(n) => setMember(d.id, { lb: n })} /></td> : <td className="fine">–</td>}
                     <td>{d.best && <>{d.best.combo}<br /><small>{d.best.parts.find((p) => p.key === d.best!.governs)!.label}</small></>}</td>
                     <td><button type="button" className={`sa-ratio${bad ? " over" : ""}`} aria-expanded={on} onClick={() => setOpen(on ? null : d.id)}>{f(ratio, 3)} {bad ? "Over" : "OK"}</button></td>
-                  </> : <td colSpan={5} className="fine">Not checked: pick a W shape, square tube or pipe in the Members tab</td>}
+                  </> : <td colSpan={5} className="fine">{d.secKey?.startsWith("RC") ? "RC member: see RC beam design below" : "Not checked: pick a W shape, square tube or pipe in the Members tab"}</td>}
                 </tr>
                 {on && d.best && (
                   <tr className="sa-steel-more"><td colSpan={7}>

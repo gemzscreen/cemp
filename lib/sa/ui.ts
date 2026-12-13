@@ -5,6 +5,7 @@ import { SA_CASES } from "./cases";
 import type { SaModel, SaMemberLoad } from "./types";
 import type { DesignOpts, Factors, LoadCase } from "./combos";
 import { memberProps, sectionBy } from "./library";
+import type { RcBars } from "./rc";
 
 export type SupportKind = "fixed" | "pin" | "rollerY" | "rollerX";
 export const SUPPORT_LABEL: Record<SupportKind, string> = {
@@ -17,7 +18,8 @@ export const DIR_LABEL: Record<LoadDir, string> = {
 
 export type UNode = { id: string; x: number; y: number };                       // m
 export type UMember = { id: string; a: string; b: string; E: number; A: number; I: number; ra: boolean; rb: boolean; g?: number; sec?: string; // MPa, mm², ×10⁶ mm⁴, γ kN/m³, library key
-  kx?: number; ly?: number; lb?: number }; // steel checks (SA-08): K in the frame plane, out-of-plane and lateral-brace lengths in m (missing = member length)
+  kx?: number; ly?: number; lb?: number; // steel checks (SA-08): K in the frame plane, out-of-plane and lateral-brace lengths in m (missing = member length)
+  rc?: RcBars }; // RC design (SA-09): bars and stirrups; missing values are designed
 export type USupport = { node: string; kind: SupportKind };
 export type ULoad = { key: string; node: string; Fx: number; Fy: number; Mz: number; lc?: LoadCase };   // kN, kN·m; lc load case (default D)
 export type UMLoad =
@@ -93,6 +95,7 @@ export const EXAMPLES: { id: string; name: string }[] = [
   { id: "inclined-gravity", name: "Sloping rafter, vertical load" },
   { id: "pinned-truss", name: "Two-bar truss" },
   { id: "portal-combos", name: "Portal frame, dead, live and wind (load combinations)" },
+  { id: "rc-two-storey", name: "Two-storey RC frame (RC beam design)" },
 ];
 
 /** A design-style example for SA-06: W sections, self-weight, and loads in three cases. */
@@ -116,8 +119,29 @@ function portalCombos(): UModel {
   };
 }
 
+/** A two-storey RC frame for SA-09: RC rectangles, self-weight, dead, live, roof live and wind. */
+function rcTwoStorey(): UModel {
+  const col = memberProps(sectionBy("RC300x300-28")!), bm = memberProps(sectionBy("RC300x450-28")!);
+  const M = (id: string, a: string, b: string, p: typeof col): UMember => ({ id, a, b, ...p, ra: false, rb: false });
+  return {
+    nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 0, y: 3.5 }, { id: "C", x: 6, y: 3.5 }, { id: "D", x: 6, y: 0 }, { id: "E", x: 0, y: 6.5 }, { id: "F", x: 6, y: 6.5 }],
+    members: [M("AB", "A", "B", col), M("DC", "D", "C", col), M("BC", "B", "C", bm), M("BE", "B", "E", col), M("CF", "C", "F", col), M("EF", "E", "F", bm)],
+    supports: [{ node: "A", kind: "fixed" }, { node: "D", kind: "fixed" }],
+    loads: [{ key: "L1", node: "B", Fx: 15, Fy: 0, Mz: 0, lc: "W" }, { key: "L2", node: "E", Fx: 10, Fy: 0, Mz: 0, lc: "W" }],
+    mloads: [
+      { key: "W1", member: "BC", kind: "dist", dir: "gY", w1: -18, w2: -18, from: 0, to: null },
+      { key: "W2", member: "BC", kind: "dist", dir: "gY", w1: -10, w2: -10, from: 0, to: null, lc: "L" },
+      { key: "W3", member: "EF", kind: "dist", dir: "gY", w1: -9, w2: -9, from: 0, to: null },
+      { key: "W4", member: "EF", kind: "dist", dir: "gY", w1: -3, w2: -3, from: 0, to: null, lc: "Lr" },
+      { key: "W5", member: "BC", kind: "point", dir: "gY", P: -25, at: 2, lc: "L" },
+    ],
+    selfWeight: true,
+  };
+}
+
 export function example(id: string): UModel {
   if (id === "portal-combos") return portalCombos();
+  if (id === "rc-two-storey") return rcTwoStorey();
   const c = SA_CASES.find((x) => x.id === id) ?? SA_CASES[0];
   return fromEngine(c.model);
 }

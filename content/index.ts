@@ -32,6 +32,7 @@ import v2180 from "./batches/v2_18_0";
 import v2190 from "./batches/v2_19_0";
 import v2200 from "./batches/v2_20_0";
 import v2210 from "./batches/v2_21_0";
+import v2220 from "./batches/v2_22_0";
 
 /** All content batches managed as code. Older batches (v0.1–v0.3) were seeded by SQL migrations. */
-export const BATCHES: Batch[] = [v040, v050, v060, v070, v111, v120, v130, v200, v201, v202, v210, v211, v220, v230, v240, v250, v260, v270, v280, v290, v2100, v2110, v2120, v2121, v2130, v2140, v2150, v2160, v2170, v2180, v2190, v2200, v2210];
+export const BATCHES: Batch[] = [v040, v050, v060, v070, v111, v120, v130, v200, v201, v202, v210, v211, v220, v230, v240, v250, v260, v270, v280, v290, v2100, v2110, v2120, v2121, v2130, v2140, v2150, v2160, v2170, v2180, v2190, v2200, v2210, v2220];

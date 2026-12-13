@@ -1,6 +1,7 @@
 // v2.21.0 (SA-08): steel checks for every member of a model over its LRFD combinations.
 import type { Run } from "./combos";
 import type { UModel } from "./ui";
+import { checkRc, designBars, rcDemandOf, rcOf, type RcBars, type RcBarsFull, type RcCheck, type RcSection } from "./rc";
 import { checkSteel, demandOf, freeEnds, steelProps, type Lengths, type SteelCheck, type SteelProps } from "./steel";
 
 export type MemberDesign = {
@@ -30,4 +31,23 @@ export function steelChecks(m: UModel, runs: Run[]): MemberDesign[] | null {
     const best = all.reduce((a, c) => (c.ratio > a.ratio ? c : a));
     return { id: b.id, secKey: b.sec, props, len, best, all };
   });
+}
+
+// v2.22.0 (SA-09): RC beam design for every member with an RC library rectangle.
+export type RcDesign = { id: string; sec: RcSection; given: RcBars; bars: RcBarsFull; best: RcCheck; all: RcCheck[] };
+
+/** null when no LRFD combination solved. Members without an RC rectangle are left out. */
+export function rcChecks(m: UModel, runs: Run[]): RcDesign[] | null {
+  const ok = runs.filter((r) => r.combo.method === "LRFD" && r.res.ok);
+  if (!ok.length || ok.length !== runs.filter((r) => r.combo.method === "LRFD").length) return null;
+  const out: RcDesign[] = [];
+  for (const b of m.members) {
+    const sec = rcOf(b.sec);
+    if (!sec) continue;
+    const dem = ok.map((r) => rcDemandOf(r.combo.name, (r.res as Extract<typeof r.res, { ok: true }>).members[b.id]));
+    const given = b.rc ?? {}, bars = designBars(sec, given, dem);
+    const all = dem.map((d) => checkRc(sec, bars, d)), best = all.reduce((a, c) => (c.ratio > a.ratio ? c : a));
+    out.push({ id: b.id, sec, given, bars, best, all });
+  }
+  return out;
 }
