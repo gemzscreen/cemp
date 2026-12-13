@@ -1,0 +1,5 @@
+// Structural Analysis (SA) module: public entry point. See lib/sa/frame.ts for the method and sign conventions.
+export * from "./types";
+export { analyse, localK, transform, type AnalyseOpts } from "./frame";
+export { cholSolve } from "./linalg";
+export { SA_CASES, pick, type SaCase, type SaExpect } from "./cases";

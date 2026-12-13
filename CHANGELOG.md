@@ -2,6 +2,14 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.14.0: Structural Analysis SA-01 - 2D frame engine (2026-12-13)
+- **Engine** `lib/sa` (pure TS, no dependencies): `analyse(model, { steps })` for plane frames by the direct stiffness method, 3 DOF per node (ux, uy, rz), Euler-Bernoulli members (E, A, I). Units N, mm, N·mm, MPa; X right, Y up, counterclockwise positive.
+- Supports per DOF: `true` = fixed, a number = spring (N/mm or N·mm/rad). Loads: joint Fx, Fy, Mz. Solve by Cholesky (`lib/sa/linalg.ts`); a non-positive pivot is reported as a mechanism naming the node and direction.
+- Results: displacements, reactions (rigid: K·u − F; springs: −k·u), member end forces in local axes `[Na, Va, Ma, Nb, Vb, Mb]` with N tension-positive, a global equilibrium residual, and optional per-member k, T, kg and DOF numbers for the step-by-step view (SA-04).
+- Input checks: duplicate or unknown ids, zero-length members, non-positive E/A/I.
+- Verified: `npx tsx scripts/sa-dump.ts | python3 scripts/sa-check.py` runs 9 cases (`lib/sa/cases.ts`): cantilever (point, axial, moment), simply supported and fixed-fixed beams, two-span beam (5P/16, 22P/16, 3PL/16), sway portal, rotational-spring base, inclined cantilever, and a mechanism. All closed-form values within 0.1%, an independent numpy solve agrees to 1e-6, equilibrium residuals ≈ 0.
+- No UI, route or migration in this release.
+
 ## v2.13.0: Games - Pipe Puzzle (2026-12-11)
 - **Pipe Puzzle** (`/games/pipe?l=N`, `components/PipePuzzle.tsx`, engine `lib/pipe`, levels `lib/pipe/levels.ts`): size each trap arm and drain (32–150 mm), slope (2% / 1%) and junction fitting (sanitary tee / wye + ⅛ bend) on a schematic; live ₱ meter; "Check against the code" lists failed rules with the clause.
 - Rules (UPC numbering, RNPCP is UPC-based, "verify" in the UI): trap minimums and private DFU (Table 702.1), Table 703.2 horizontal/vertical DFU (1% = 0.8 × horizontal), no WC on ≤ 50 mm, 75 mm ≤ 3 WC horizontal / 4 vertical, no reduction downstream (703), 1% only ≥ 100 mm (708.1), trap arm lengths (Table 1002.2, WC 1.83 m), H→V tee or wye, H→H and V→H wye only (706.2–706.4), level fall limit.
