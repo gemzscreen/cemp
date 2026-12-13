@@ -38,8 +38,8 @@ function Num({ v, set, ph, label, min, max, step = 1 }: { v?: number; set: (n: n
   );
 }
 
-export default function SaRcColumns({ design, setCol, setK, setRole, sel, setSel }: {
-  design: ColDesign[] | null; setCol: (id: string, c: ColBars) => void; setK: (id: string, k: number | undefined) => void;
+export default function SaRcColumns({ second, design, setCol, setK, setRole, sel, setSel }: {
+  second?: boolean; design: ColDesign[] | null; setCol: (id: string, c: ColBars) => void; setK: (id: string, k: number | undefined) => void;
   setRole: (id: string, role: "beam" | "column") => void;
   sel: { kind: "node" | "member"; id: string } | null; setSel: (s: { kind: "member"; id: string } | null) => void;
 }) {
@@ -47,7 +47,7 @@ export default function SaRcColumns({ design, setCol, setK, setRole, sel, setSel
   return (
     <section className="sa-results sa-steel sa-rc panel">
       <h3 className="sa-h3">RC column design</h3>
-      <p className="fine">NSCP 2015 Vol. 1, LRFD: axial force with bending in the plane of the frame (P-M interaction by strain compatibility, φPn,max = 0.65 × 0.80 Po), the non-sway moment magnifier δns, shear with axial force, and limits on bars and ties, for every LRFD combination. Tied rectangular columns, bars on the two faces across the bending plane plus bars on the sides; h is the depth in the plane of the frame. The sway magnifier δs isn&apos;t included yet, so for an unbraced frame check sway effects separately. Blank boxes are designed for you.</p>
+      <p className="fine">NSCP 2015 Vol. 1, LRFD: axial force with bending in the plane of the frame (P-M interaction by strain compatibility, φPn,max = 0.65 × 0.80 Po), the non-sway moment magnifier δns, shear with axial force, and limits on bars and ties, for every LRFD combination. Tied rectangular columns, bars on the two faces across the bending plane plus bars on the sides; h is the depth in the plane of the frame. {second ? "Forces are from the second-order (P-Δ) analysis, so sway effects are already in the moments and δs isn't applied." : "The sway magnifier δs isn't applied to first-order forces, so for an unbraced frame switch on the second-order analysis above and use its forces."} Blank boxes are designed for you.</p>
       {!design ? <p className="fine"><span className="sa-err">The LRFD combinations didn&apos;t all solve, so the columns can&apos;t be designed. Fix the model first.</span></p> : (
         <div className="tb-table"><table>
           <thead><tr><th>Member</th><th>Section</th><th title="Bars on each face across the bending plane / extra bars on each side face">Bars per face / side</th><th>Bar size</th><th>Ties (mm)</th><th title="Effective length factor k (ℓu is the member length)">k</th><th>Governs</th><th>Ratio</th></tr></thead>

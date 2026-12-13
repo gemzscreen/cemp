@@ -21,6 +21,21 @@ export function localK(E: number, A: number, I: number, L: number): Mat {
   ];
 }
 
+/** v2.24.0 (SA-11): 6×6 local geometric stiffness of a beam-column carrying axial force N (tension +), consistent
+ *  with the cubic displacement field. Added to the elastic k it gives the second-order (P-Δ) stiffness; compression
+ *  lowers the stiffness, tension raises it. */
+export function geoK(N: number, L: number): Mat {
+  const a = N / L, b = (6 / 5) * a, c = N / 10, d = (2 * N * L) / 15, e = (N * L) / 30;
+  return [
+    [0, 0, 0, 0, 0, 0],
+    [0, b, c, 0, -b, c],
+    [0, c, d, 0, -c, -e],
+    [0, 0, 0, 0, 0, 0],
+    [0, -b, -c, 0, b, -c],
+    [0, c, -e, 0, -c, d],
+  ];
+}
+
 /** 6×6 transformation from global to local axes for a member at direction cosines (c, s). */
 export function transform(c: number, s: number): Mat {
   const T: Mat = Array.from({ length: 6 }, () => Array(6).fill(0));
@@ -37,7 +52,9 @@ function globalK(k: Mat, T: Mat): Mat {
 const springOf = (f: Fix | undefined): number | null => (typeof f === "number" && f > 0 ? f : null);
 const isFixed = (f: Fix | undefined) => f === true;
 
-export type AnalyseOpts = { steps?: boolean };
+/** steps: keep the working. axial (SA-11): axial force N (tension +, N) in each member for the geometric stiffness,
+ *  which makes the solve second order for those forces (one step of the P-Δ iteration in lib/sa/second.ts). */
+export type AnalyseOpts = { steps?: boolean; axial?: Record<string, number> };
 
 export function analyse(model: SaModel, opts: AnalyseOpts = {}): SaResult {
   const bad = (reason: string): SaResult => ({ ok: false, code: "input", reason });
@@ -74,7 +91,8 @@ export function analyse(model: SaModel, opts: AnalyseOpts = {}): SaResult {
     const A = nodes[idx.get(m.a)!], B = nodes[idx.get(m.b)!];
     const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy);
     if (!(L > 1e-9)) return bad(`Member ${m.id} has zero length: nodes ${m.a} and ${m.b} are at the same point.`);
-    const c = dx / L, s = dy / L, k0 = localK(m.E, m.A, m.I, L), T = transform(c, s);
+    const c = dx / L, s = dy / L, T = transform(c, s), Nax = opts.axial?.[m.id] ?? 0;
+    const kE = localK(m.E, m.A, m.I, L), kG = Nax ? geoK(Nax, L) : null, k0 = kG ? kE.map((r, i) => r.map((v, j) => v + kG[i][j])) : kE;
     const loadsHere: LocalLoad[] = [];
     for (const ml of memberLoads) {
       if (ml.member !== m.id) continue;
@@ -136,6 +154,7 @@ export function analyse(model: SaModel, opts: AnalyseOpts = {}): SaResult {
     const sol = cholSolve(Kff, Ff);
     if (!sol.ok) {
       const d = free[sol.row], node = nodes[Math.floor(d / 3)].id;
+      if (opts.axial) return { ok: false, code: "buckling", reason: `The frame buckles under these loads: with the axial forces it carries, it has no stiffness left at node ${node} in ${DIR[d % 3]}. The loads are above its buckling load.` };
       return { ok: false, code: "mechanism", reason: `The frame is unstable: node ${node} can move in ${DIR[d % 3]} without any member or support resisting it. Add a support or a member there.` };
     }
     free.forEach((d, i) => (u[d] = sol.x[i]));
