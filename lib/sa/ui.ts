@@ -6,6 +6,7 @@ import type { SaModel, SaMemberLoad } from "./types";
 import type { DesignOpts, Factors, LoadCase } from "./combos";
 import { memberProps, sectionBy } from "./library";
 import type { RcBars } from "./rc";
+import type { ColBars } from "./rccol";
 
 export type SupportKind = "fixed" | "pin" | "rollerY" | "rollerX";
 export const SUPPORT_LABEL: Record<SupportKind, string> = {
@@ -19,7 +20,8 @@ export const DIR_LABEL: Record<LoadDir, string> = {
 export type UNode = { id: string; x: number; y: number };                       // m
 export type UMember = { id: string; a: string; b: string; E: number; A: number; I: number; ra: boolean; rb: boolean; g?: number; sec?: string; // MPa, mm², ×10⁶ mm⁴, γ kN/m³, library key
   kx?: number; ly?: number; lb?: number; // steel checks (SA-08): K in the frame plane, out-of-plane and lateral-brace lengths in m (missing = member length)
-  rc?: RcBars }; // RC design (SA-09): bars and stirrups; missing values are designed
+  rc?: RcBars; // RC beam design (SA-09): bars and stirrups; missing values are designed
+  rcRole?: "beam" | "column"; col?: ColBars }; // RC columns (SA-10): role (missing = by direction) and column bars
 export type USupport = { node: string; kind: SupportKind };
 export type ULoad = { key: string; node: string; Fx: number; Fy: number; Mz: number; lc?: LoadCase };   // kN, kN·m; lc load case (default D)
 export type UMLoad =

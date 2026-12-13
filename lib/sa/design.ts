@@ -1,6 +1,7 @@
 // v2.21.0 (SA-08): steel checks for every member of a model over its LRFD combinations.
 import type { Run } from "./combos";
 import type { UModel } from "./ui";
+import { checkColumn, designColumn, type ColBars, type ColBarsFull, type ColCheck, type ColDemand } from "./rccol";
 import { checkRc, designBars, rcDemandOf, rcOf, type RcBars, type RcBarsFull, type RcCheck, type RcSection } from "./rc";
 import { checkSteel, demandOf, freeEnds, steelProps, type Lengths, type SteelCheck, type SteelProps } from "./steel";
 
@@ -43,11 +44,43 @@ export function rcChecks(m: UModel, runs: Run[]): RcDesign[] | null {
   const out: RcDesign[] = [];
   for (const b of m.members) {
     const sec = rcOf(b.sec);
-    if (!sec) continue;
+    if (!sec || rcRole(m, b.id) !== "beam") continue;
     const dem = ok.map((r) => rcDemandOf(r.combo.name, (r.res as Extract<typeof r.res, { ok: true }>).members[b.id]));
     const given = b.rc ?? {}, bars = designBars(sec, given, dem);
     const all = dem.map((d) => checkRc(sec, bars, d)), best = all.reduce((a, c) => (c.ratio > a.ratio ? c : a));
     out.push({ id: b.id, sec, given, bars, best, all });
+  }
+  return out;
+}
+
+// v2.23.0 (SA-10): RC columns. A member is designed as a column when its role says so, or by default when it is
+// closer to vertical than to horizontal.
+export function rcRole(m: UModel, id: string): "beam" | "column" {
+  const b = m.members.find((x) => x.id === id)!;
+  if (b.rcRole) return b.rcRole;
+  const A = m.nodes.find((n) => n.id === b.a), B = m.nodes.find((n) => n.id === b.b);
+  return A && B && Math.abs(B.y - A.y) > Math.abs(B.x - A.x) ? "column" : "beam";
+}
+
+export type ColDesign = { id: string; sec: RcSection; given: ColBars; bars: ColBarsFull; kLu: number; k: number; best: ColCheck; all: ColCheck[]; dem: ColDemand[] };
+
+export function colDemandOf(combo: string, mf: Extract<Run["res"], { ok: true }>["members"][string]): ColDemand {
+  const d = demandOf(combo, mf);
+  return { combo, Pu: d.Nc, Pt: d.Nt, Nmax: mf.diagram.max.N[1], Ma: d.Ma, Mb: d.Mb, Mmax: d.M, V: d.V, transverse: d.transverse };
+}
+
+export function colChecks(m: UModel, runs: Run[]): ColDesign[] | null {
+  const ok = runs.filter((r) => r.combo.method === "LRFD" && r.res.ok);
+  if (!ok.length || ok.length !== runs.filter((r) => r.combo.method === "LRFD").length) return null;
+  const out: ColDesign[] = [];
+  for (const b of m.members) {
+    const sec = rcOf(b.sec);
+    if (!sec || rcRole(m, b.id) !== "column") continue;
+    const len = lengthsOf(m, b.id)!, k = b.kx ?? 1, kLu = k * len.L;
+    const dem = ok.map((r) => colDemandOf(r.combo.name, (r.res as Extract<typeof r.res, { ok: true }>).members[b.id]));
+    const given = b.col ?? {}, bars = designColumn(sec, given, dem, kLu);
+    const all = dem.map((d) => checkColumn(sec, bars, d, kLu)), best = all.reduce((a, c) => (c.ratio > a.ratio ? c : a));
+    out.push({ id: b.id, sec, given, bars, kLu, k, best, all, dem });
   }
   return out;
 }

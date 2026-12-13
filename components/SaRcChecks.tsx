@@ -25,8 +25,8 @@ function Size({ v, set, sizes, auto, label }: { v?: number; set: (n: number | un
   );
 }
 
-export default function SaRcChecks({ model, design, setBars, sel, setSel }: {
-  model: UModel; design: RcDesign[] | null; setBars: (id: string, rc: RcBars) => void;
+export default function SaRcChecks({ model, design, setBars, setRole, sel, setSel }: {
+  model: UModel; design: RcDesign[] | null; setBars: (id: string, rc: RcBars) => void; setRole?: (id: string, role: "beam" | "column") => void;
   sel: { kind: "node" | "member"; id: string } | null; setSel: (s: { kind: "member"; id: string } | null) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -44,7 +44,7 @@ export default function SaRcChecks({ model, design, setBars, sel, setSel }: {
             return (
               <Fragment key={d.id}>
                 <tr className={sel?.kind === "member" && sel.id === d.id ? "on" : undefined} onClick={() => setSel({ kind: "member", id: d.id })}>
-                  <td>{d.id}</td>
+                  <td>{d.id}{setRole && <><br /><button type="button" className="chip" onClick={(e) => { e.stopPropagation(); setRole(d.id, "column"); }}>Design as column</button></>}</td>
                   <td>{d.sec.b} × {d.sec.h}, f′c {d.sec.fc}</td>
                   <td className="sa-rc-bars"><Count v={g.nb} ph={x.nb} label={`Number of bottom bars for ${d.id}`} set={(n) => set({ nb: n })} /> × <Size v={g.db} auto={x.db} sizes={BAR_SIZES} label={`Bottom bar size for ${d.id}`} set={(n) => set({ db: n })} /></td>
                   <td className="sa-rc-bars"><Count v={g.nt} ph={x.nt} label={`Number of top bars for ${d.id}`} set={(n) => set({ nt: n })} /> × <Size v={g.dt} auto={x.dt} sizes={BAR_SIZES} label={`Top bar size for ${d.id}`} set={(n) => set({ dt: n })} /></td>
