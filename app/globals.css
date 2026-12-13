@@ -1153,3 +1153,7 @@ html[data-theme="dark"] :is(.sa-pm, .sa-buckle) { background: #fff; border-radiu
 .kid-card .ico { font-size: 1.3rem; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; background: var(--gold-soft, #fff4c7); }
 .kid-card small { display: block; color: var(--muted); font-size: .8rem; }
 .kid-card .go { font-family: var(--mono); font-size: .75rem; color: var(--muted); }
+/* v3.0.0 (SA-15): 3D preview */
+.sa-3d{margin-top:16px}
+.sa-3d summary{cursor:pointer}
+.sa-3d svg{max-width:100%;height:auto}

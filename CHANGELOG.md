@@ -2,6 +2,16 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.0.0: Structural Analysis SA-15 - 3D frame engine (2026-12-13)
+
+- New `lib/sa/frame3d.ts` (`analyse3`): 3D direct stiffness method, 6 DOF per node (ux, uy, uz, rx, ry, rz). Members are Euler-Bernoulli beams with St Venant torsion (E, G, A, Iy, Iz, J) or axial-only truss bars. Global axes as in 2D (X right, Y up, Z towards the viewer), so a 2D model is the plane Z = 0.
+- Member local axes: x from a to b; local y in the vertical plane through the member pointing up (vertical members: z = global Z); optional roll angle. Iz is for vertical bending of a horizontal beam, Iy for sideways bending.
+- Loads: joint forces and moments; uniform member loads in local or global axes (consistent nodal loads). Supports: fixed or spring on each of the 6 DOF. Rotations at truss-only joints are held automatically; a moment there, or any free movement, is reported as a mechanism.
+- Solver: nodes renumbered by reverse Cuthill-McKee (kept only when it narrows the band), banded Cholesky in `lib/sa/linalg.ts`. A 6 × 6 bay, 5-storey frame (1,470 unknowns) solves in about 0.1 s.
+- Results: displacements, reactions, member end forces, and N, Vy, Vz, T, My, Mz at 11 stations with their extremes; the equilibrium residual about the origin.
+- 3D preview on `/analysis` (collapsed by default) with three built-in models, an isometric drawing with the deflected shape, and result tables. No 3D editor, viewer rotation, saving, combinations or design checks yet; member end releases (other than truss bars) and partial or point member loads are not in 3D yet.
+- Checks: `scripts/sa-3d-check.ts` (66 checks: closed forms for a cantilever in biaxial bending and torsion, the same cantilever skewed and rolled, uniform loads, a spring, an L grillage, a tripod by statics and virtual work, two 2D models matching `lib/sa/frame.ts`, a space frame's band and timing, mechanisms) and `scripts/sa-3d-check.py` (independent dense numpy solve of all 11 models).
+
 ## v2.27.1: Dashboard - Conversions under Tools, Structural Analysis highlighted (2026-12-13)
 
 - Conversions is now part of Tools: it no longer has its own dashboard tile or Library menu row, so the dashboard has 8 tiles. The Tools page opens with a Conversions card and a sidebar link, the Library menu lists Conversions indented under Tools, and the Conversions page shows a Tools › Conversions trail. `/conversions` keeps its address.

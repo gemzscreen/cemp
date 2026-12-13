@@ -1,0 +1,33 @@
+// v3.0.0 (SA-15): built-in 3D models for the preview on the Structural Analysis page. Each matches a closed-form or
+// cross-checked case in scripts/sa-3d-check.ts. Units N, mm, MPa.
+import type { Sa3Model } from "./frame3d";
+
+const E = 200000, G = 77000;
+const fixed = { ux: true, uy: true, uz: true, rx: true, ry: true, rz: true } as const;
+// UB 406×178×60-like beam and UC 254×254×73-like column, rounded section properties
+const beam = { E, G, A: 7650, Iz: 2.15e8, Iy: 1.2e7, J: 3.3e5 }, col = { E, G, A: 9310, Iz: 1.14e8, Iy: 3.9e7, J: 5.7e5 };
+
+function spaceFrame(bays: number, storeys: number): Sa3Model {
+  const sx = 6000, sz = 5000, h = 3500, m: Sa3Model = { nodes: [], members: [], supports: [], loads: [], memberLoads: [] };
+  const id = (i: number, j: number, k: number) => `${String.fromCharCode(65 + i)}${j + 1}-${k}`;
+  for (let k = 0; k <= storeys; k++) for (let i = 0; i <= bays; i++) for (let j = 0; j <= bays; j++) {
+    m.nodes.push({ id: id(i, j, k), x: i * sx, y: k * h, z: j * sz });
+    if (k === 0) { m.supports.push({ node: id(i, j, k), ...fixed }); continue; }
+    m.members.push({ id: `C${id(i, j, k)}`, a: id(i, j, k - 1), b: id(i, j, k), ...col });
+    if (i > 0) { m.members.push({ id: `BX${id(i, j, k)}`, a: id(i - 1, j, k), b: id(i, j, k), ...beam }); m.memberLoads!.push({ member: `BX${id(i, j, k)}`, axes: "global", wy: -18 }); }
+    if (j > 0) { m.members.push({ id: `BZ${id(i, j, k)}`, a: id(i, j - 1, k), b: id(i, j, k), ...beam }); m.memberLoads!.push({ member: `BZ${id(i, j, k)}`, axes: "global", wy: -12 }); }
+    m.loads.push({ node: id(i, j, k), Fx: 2500 * k, Fz: 1200 * k });
+  }
+  return m;
+}
+
+export const EXAMPLES_3D: { key: string; name: string; note: string; model: Sa3Model }[] = [
+  { key: "grillage", name: "L-shaped balcony beam", note: "A cantilever bent in plan carries 8 kN at its tip: the first leg bends and twists.",
+    model: { nodes: [{ id: "O", x: 0, y: 0, z: 0 }, { id: "C", x: 3000, y: 0, z: 0 }, { id: "T", x: 3000, y: 0, z: 2000 }],
+      members: [{ id: "L1", a: "O", b: "C", ...beam }, { id: "L2", a: "C", b: "T", ...beam }], supports: [{ node: "O", ...fixed }], loads: [{ node: "T", Fy: -8000 }] } },
+  { key: "tripod", name: "Tripod (space truss)", note: "Three pin-ended legs carry a sloping load at the apex.",
+    model: { nodes: [{ id: "Top", x: 0, y: 4000, z: 0 }, ...[0, 1, 2].map((i) => ({ id: `B${i + 1}`, x: 3000 * Math.cos((2 * Math.PI * i) / 3), y: 0, z: 3000 * Math.sin((2 * Math.PI * i) / 3) }))],
+      members: [0, 1, 2].map((i) => ({ id: `Leg${i + 1}`, a: `B${i + 1}`, b: "Top", E, G, A: 1200, Iy: 1, Iz: 1, J: 1, truss: true })),
+      supports: [0, 1, 2].map((i) => ({ node: `B${i + 1}`, ux: true, uy: true, uz: true })), loads: [{ node: "Top", Fx: 3000, Fy: -20000, Fz: 1500 }] } },
+  { key: "frame", name: "2 × 2 bay, 3-storey space frame", note: "Fixed bases, beams carrying uniform loads, wind in X and Z at each floor.", model: spaceFrame(2, 3) },
+];
