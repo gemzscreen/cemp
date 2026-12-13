@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMe, displayName, firstName, roleName } from "@/lib/auth";
 import { Suspense } from "react";
-import { MODULES, APP_VERSION } from "@/lib/modules";
+import { TOP_MODULES, childModules, APP_VERSION } from "@/lib/modules";
 import NavMenu from "@/components/NavMenu";
 import HeaderNav from "@/components/HeaderNav";
 import Avatar from "@/components/Avatar";
@@ -23,9 +23,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <HeaderNav>
           <Suspense fallback={<span className="navmenu-fallback">Library ▾</span>}>
             <NavMenu label="Library">
-              {MODULES.filter((m) => m.kind !== "education").map((m) => (
-                <Link key={m.slug} href={`/${m.slug}`}><span className="ico">{m.icon}</span><span><strong>{m.name}</strong><small>{m.blurb}</small></span></Link>
-              ))}
+              {TOP_MODULES.filter((m) => m.kind !== "education").flatMap((m) => [
+                <Link key={m.slug} href={`/${m.slug}`}><span className="ico">{m.icon}</span><span><strong>{m.name}</strong><small>{m.blurb}</small></span></Link>,
+                ...childModules(m.slug).map((c) => (
+                  <Link key={c.slug} href={`/${c.slug}`} className="menu-sub"><span className="ico">{c.icon}</span><span><strong>{c.name}</strong><small>{c.blurb}</small></span></Link>
+                )),
+              ])}
               <span className="menu-sep" />
               <Link href="/estimate/projects"><span className="ico"><NavIcon name="projects" size={16} /></span><span><strong>Projects</strong><small>Saved estimates and their bills of materials</small></span></Link>
               <Link href="/analysis"><span className="ico">⊓</span><span><strong>Structural Analysis</strong><small>2D frames: reactions, deflections, N, V, M diagrams</small></span></Link>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import TopicNav from "@/components/TopicNav";
 import Converter from "@/components/Converter";
 import RefTable, { type RefTableRow } from "@/components/RefTable";
@@ -30,6 +31,7 @@ export default async function ConversionsPage() {
       </TopicNav>
       <section className="lib-main">
         <div className="lib-head"><div>
+          <div className="fine"><Link href="/tools">Tools</Link> › Conversions</div>
           <h1>Conversions</h1>
           <p className="sub" style={{ margin: 0 }}>Unit converter and quick reference tables. Factors are exact definitions.</p>
         </div></div>

@@ -2,6 +2,12 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.27.1: Dashboard - Conversions under Tools, Structural Analysis highlighted (2026-12-13)
+
+- Conversions is now part of Tools: it no longer has its own dashboard tile or Library menu row, so the dashboard has 8 tiles. The Tools page opens with a Conversions card and a sidebar link, the Library menu lists Conversions indented under Tools, and the Conversions page shows a Tools › Conversions trail. `/conversions` keeps its address.
+- The Tools tile counts entries, units and reference tables together.
+- The Structural Analysis tile uses the darkwizscroll highlight (navy grid, gold edge, condensed name: structural**analysis**).
+
 ## v2.27.0: Structural Analysis SA-14 - influence lines (2026-12-13)
 
 - Influence lines panel on `/analysis` (off until switched on): a 1 kN global downward load moves along the load path (the members closer to horizontal by default; any members can be picked) and the frame is solved for each position.
