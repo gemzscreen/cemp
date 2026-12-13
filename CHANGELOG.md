@@ -2,6 +2,12 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.18.0: Structural Analysis SA-05 - sections, materials, self-weight (2026-12-13)
+- **Library** `lib/sa/library.ts`: W6×9 to W16×31 (11 AISC shapes, A and Ix from nominal d, bf, tw, tf with fillets ignored), SHS and CHS from the Truss Builder catalogue (I = A·r²), RC rectangles 200×300 to 400×400 for f′c 21 and 28 MPa (gross section). Materials: steel E 200,000 MPa, γ 77.0 kN/m³; concrete E = 4,700√f′c, γ 23.6 kN/m³ (NSCP Table 204-1).
+- Members table: Section picker fills E, A, I and γ; editing E, A or I by hand switches the member to Custom. New γ column.
+- **Self-weight** (`model.selfWeight`): `toEngine` adds γ·A as a global downward distributed load on every member; the total is shown in the Loads tab.
+- Verified: `npx tsx scripts/sa-lib-check.ts` ALL PASS: every W shape is within 0.4% to 3.3% below the AISC tabulated A and Ix (fillets), concrete E and RC properties, and self-weight reactions equal Σγ·A·L on all 8 examples. `sa-check` still 20/20.
+
 ## v2.17.0: Structural Analysis SA-04 - working, saving, offline (2026-12-13)
 - **Step-by-step working** (`components/SaSteps.tsx`, behind "Show the working"): DOF table, symbolic k′ and T, each member's k′ and k = Tᵀk′T in kN/m, kN, kN·m units (pinned ends condensed), fixed-end forces, K_ff·d_f = F_f (printed when ≤ 12 free DOFs), d_f, reactions R_s = K_sf·d_f − F_s, member end forces q = k′d′ + q_F, equilibrium check. KaTeX is imported only when the panel opens.
 - Engine: `analyse(model, { steps: true })` also returns `system` (assembled K with springs, F, auto-restrained DOFs). Results unchanged.

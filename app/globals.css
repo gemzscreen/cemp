@@ -1061,3 +1061,7 @@ html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
 .sa-step { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; margin: .4rem 0; }
 .sa-step summary { cursor: pointer; font-size: .88rem; }
 .sa-muted { color: var(--muted); }
+/* SA-05 (v2.18.0): section library and self-weight */
+.sa-sec { max-width: 11rem; }
+.sa-sw { display: flex; align-items: center; gap: .45rem; font-size: .9rem; margin: .2rem 0 .6rem; flex-wrap: wrap; }
+.sa-sw small { color: var(--muted); }

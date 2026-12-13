@@ -27,8 +27,10 @@ export function parseModel(x: unknown): UModel | null {
   if (!m.mloads.every((l) => str(l.member) && (l.kind === "dist" ? num(l.w1) && num(l.w2) && num(l.from) : l.kind === "point" && num(l.P) && num(l.at)))) return null;
   if (m.nodes.length > 400 || m.members.length > 800) return null;
   return {
+    ...(m.selfWeight === true ? { selfWeight: true } : {}),
     nodes: m.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y })),
-    members: m.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I, ra: !!b.ra, rb: !!b.rb })),
+    members: m.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I, ra: !!b.ra, rb: !!b.rb,
+      ...(num(b.g) && (b.g as number) >= 0 ? { g: b.g } : {}), ...(typeof b.sec === "string" && b.sec.length <= 40 ? { sec: b.sec } : {}) })),
     supports: m.supports.map((s) => ({ node: s.node, kind: s.kind })),
     loads: m.loads.map((l, i) => ({ key: typeof l.key === "string" ? l.key : `L${i + 1}`, node: l.node, Fx: l.Fx, Fy: l.Fy, Mz: l.Mz })),
     mloads: m.mloads.map((l, i) => {

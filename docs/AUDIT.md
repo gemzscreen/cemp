@@ -1,6 +1,6 @@
 # CEMP content audit (repo)
 
-Generated 2026-12-13T09:15:29.793Z by `scripts/audit.ts`. Batches: v0.4.0, v0.5.0, v0.6.0, v0.7.0, v1.1.1, v1.2.0, v1.3.0, v2.0.0, v2.0.1, v2.0.2, v2.1.0, v2.1.1, v2.2.0, v2.3.0, v2.4.0, v2.5.0, v2.6.0, v2.7.0, v2.8.0, v2.9.0, v2.10.0, v2.11.0, v2.12.0, v2.12.1, v2.13.0, v2.14.0, v2.15.0, v2.16.0, v2.17.0 · entries: 56 · calculators: 47.
+Generated 2026-12-13T09:18:43.478Z by `scripts/audit.ts`. Batches: v0.4.0, v0.5.0, v0.6.0, v0.7.0, v1.1.1, v1.2.0, v1.3.0, v2.0.0, v2.0.1, v2.0.2, v2.1.0, v2.1.1, v2.2.0, v2.3.0, v2.4.0, v2.5.0, v2.6.0, v2.7.0, v2.8.0, v2.9.0, v2.10.0, v2.11.0, v2.12.0, v2.12.1, v2.13.0, v2.14.0, v2.15.0, v2.16.0, v2.17.0, v2.18.0 · entries: 56 · calculators: 47.
 
 **0 errors · 3 warnings · 0 notes.** Database state (sync, review, publish, hand-check drift) is audited live at /admin/audit.
 
