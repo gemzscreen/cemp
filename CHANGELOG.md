@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.19.0: Structural Analysis SA-06 - load cases, combinations, envelopes (2026-12-13)
+- **Load cases**: node and member loads carry `lc` (D, L, Lr, W, E; missing = D); self-weight is D. A Case column in both load tables; the Model view labels each load with its case and, when one case is shown, draws only that case.
+- **Combinations** (`lib/sa/combos.ts`): NSCP 2015 Sec. 203.3.1 LRFD 1 to 7 and Sec. 203.4.1 ASD 1 to 8 with F, H, T, R = 0; f₁ = 0.5 or 1.0; W and E also reversed (option, on by default); combinations identical for the cases present are dropped. Model setting `design: { f1, reverse }`, kept in saves and files.
+- **Results for**: all loads together (unfactored, as before), one load case, one combination (full results and working), or the LRFD/ASD envelope. Each combination is solved as its own factored model (`toEngine(model, factors)`), so diagrams stay exact.
+- **Envelope**: max and min N, V, M at common stations along each member (grid, load points, each combination's moment peaks) drawn as two curves; tables of min/max reactions, largest node movements and member design values, each with the governing combination.
+- New example "Portal frame, dead, live and wind (load combinations)": W10×33 columns, W12×35 beam, self-weight.
+- Fix: renaming or removing a node no longer drops the self-weight switch.
+- Verified: `npx tsx scripts/sa-combo-check.ts` ALL PASS: the 18 combinations match the NSCP table written out by hand; on the portal every one of the 20 combinations equals the factored sum of the separate case solves (worst 1.2e-13); LRFD 2 midspan moment by hand; the envelope holds every combination at every station. `sa-check` 20/20 and `sa-lib-check` still pass.
+
 ## v2.18.0: Structural Analysis SA-05 - sections, materials, self-weight (2026-12-13)
 - **Library** `lib/sa/library.ts`: W6×9 to W16×31 (11 AISC shapes, A and Ix from nominal d, bf, tw, tf with fillets ignored), SHS and CHS from the Truss Builder catalogue (I = A·r²), RC rectangles 200×300 to 400×400 for f′c 21 and 28 MPa (gross section). Materials: steel E 200,000 MPa, γ 77.0 kN/m³; concrete E = 4,700√f′c, γ 23.6 kN/m³ (NSCP Table 204-1).
 - Members table: Section picker fills E, A, I and γ; editing E, A or I by hand switches the member to Custom. New γ column.

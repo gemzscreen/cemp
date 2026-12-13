@@ -7,6 +7,10 @@ import SaSteps from "@/components/SaSteps";
 import OfflineButton from "@/components/OfflineButton";
 import { GROUPS, LIBRARY, memberProps, sectionBy, selfWeight } from "@/lib/sa/library";
 import {
+  CASE_LABEL, DEFAULT_DESIGN, LOAD_CASES, comboText, combosFor, envelope, presentCases, solveCombos,
+  type Env, type LoadCase,
+} from "@/lib/sa/combos";
+import {
   cloudDelete, cloudList, cloudSave, deviceDelete, deviceList, deviceSave, draftLoad, draftSave, fromFile, toFile, type SavedModel,
 } from "@/lib/sa/store";
 import {
@@ -44,7 +48,7 @@ function Arrow({ x1, y1, x2, y2, cls }: { x1: number; y1: number; x2: number; y2
   );
 }
 
-export default function FrameAnalyzer({ start = "portal-sway", startView = "M", restore = true }: { start?: string; startView?: View; restore?: boolean } = {}) {
+export default function FrameAnalyzer({ start = "portal-sway", startView = "M", restore = true, startShow }: { start?: string; startView?: View; restore?: boolean; startShow?: string } = {}) {
   const [model, setModel] = useState<UModel>(() => example(start));
   const [exId, setExId] = useState(start);
   const [view, setView] = useState<View>(startView);
@@ -56,6 +60,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const [openList, setOpenList] = useState<SavedModel[] | null>(null);
   const [cloudNote, setCloudNote] = useState<string | null>(null);
   const [showSteps, setShowSteps] = useState(false);
+  const [show, setShow] = useState<string>(startShow ?? (start === "portal-combos" ? "env:LRFD" : "all"));
   const [ready, setReady] = useState(!restore);
 
   // Bring back the last model from this device (after mount, so the server render and the first client render match).
@@ -114,9 +119,29 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
     setModel(r.model); setName(r.name); setCurrent(null); setExId(""); setSel(null); setMsg(`Opened "${r.name}" from the file. Save to keep it here.`);
   };
 
-  const result: SaResult = useMemo(() => analyse(toEngine(model)), [model]);
+  // ---- what to show: all loads together, one load case, one combination, or an envelope ----
+  const design = model.design ?? DEFAULT_DESIGN;
+  const cases = useMemo(() => presentCases(model), [model]);
+  const combos = useMemo(() => combosFor(model, design), [model, design]);
+  const showKey = show === "all" || (show.startsWith("case:") && cases.has(show.slice(5) as LoadCase))
+    || (show.startsWith("combo:") && combos.some((c) => c.id === show.slice(6))) || (show.startsWith("env:") && combos.some((c) => c.method === show.slice(4)))
+    ? show : "all";
+  const envMethod = showKey.startsWith("env:") ? showKey.slice(4) : null;
+  const factors = useMemo(() => (showKey.startsWith("case:") ? { [showKey.slice(5)]: 1 } : showKey.startsWith("combo:") ? combos.find((c) => c.id === showKey.slice(6))?.f : undefined), [showKey, combos]);
+  const showLabel = showKey === "all" ? "" : showKey.startsWith("case:") ? `Load case ${CASE_LABEL[showKey.slice(5) as LoadCase]}`
+    : envMethod ? `${envMethod} envelope` : (() => { const c = combos.find((x) => x.id === showKey.slice(6)); return c ? `${c.name}: ${comboText(c, cases)}` : ""; })();
+  const engineModel = useMemo(() => toEngine(model, factors), [model, factors]);
+  const envRes = useMemo(() => {
+    if (!envMethod) return null;
+    const runs = solveCombos(model, combos.filter((c) => c.method === envMethod));
+    const bad = runs.find((r) => !r.res.ok);
+    return { env: envelope(runs), fail: bad && !bad.res.ok ? `${bad.combo.name}: ${bad.res.reason}` : null };
+  }, [model, combos, envMethod]);
+  const env: Env | null = envRes?.env && !envRes.fail ? envRes.env : null;
+  const single: SaResult = useMemo(() => analyse(engineModel), [engineModel]);
+  const result: SaResult = envRes?.fail ? { ok: false, code: "mechanism", reason: envRes.fail } : single;
   const ok: SaOk | null = result.ok ? result : null;
-  const shownView: View = ok ? view : "model";
+  const shownView: View = ok ? (env && view === "defl" ? "M" : view) : "model";
 
   // ---- geometry: model metres → screen px (y up in the model, down on screen) ----
   const geo = useMemo(() => {
@@ -156,7 +181,10 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
       : { key: newKey("W"), member: id, kind, dir: "gY", P: -10, at: 0 };
     return { ...m, mloads: [...m.mloads, l] };
   });
-  const loadExample = (id: string) => { setExId(id); setModel(example(id)); setSel(null); setName(""); setCurrent(null); };
+  const loadExample = (id: string) => {
+    setExId(id); setModel(example(id)); setSel(null); setName(""); setCurrent(null);
+    setShow(id === "portal-combos" ? "env:LRFD" : "all"); if (id === "portal-combos") setView("M");
+  };
   const clearAll = () => { setExId(""); setModel({ nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 6, y: 0 }], members: [{ id: "AB", a: "A", b: "B", ...DEFAULT_SECTION, ra: false, rb: false }], supports: [{ node: "A", kind: "pin" }, { node: "B", kind: "rollerY" }], loads: [], mloads: [] }); setView("model"); setName(""); setCurrent(null); };
 
   // ---- drawing helpers ----
@@ -175,13 +203,17 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const diagramScale = useMemo(() => {
     if (!ok) return 1;
     let mx = 0;
-    for (const r of Object.values(ok.members)) {
+    if (env) for (const e of Object.values(env.members)) {
+      const arr = shownView === "N" ? [...e.Nmax, ...e.Nmin] : shownView === "V" ? [...e.Vmax, ...e.Vmin] : [...e.Mmax, ...e.Mmin];
+      for (const v of arr) mx = Math.max(mx, Math.abs(v));
+    }
+    else for (const r of Object.values(ok.members)) {
       const arr = shownView === "N" ? r.diagram.N : shownView === "V" ? r.diagram.V : r.diagram.M;
       for (const v of arr) mx = Math.max(mx, Math.abs(v));
     }
     // below 0.001 kN or 0.001 kN·m everywhere is round-off (a truss bar's moment): draw nothing
     return mx > (shownView === "M" ? 1000 : 1) ? 60 / mx : 0;
-  }, [ok, shownView]);
+  }, [ok, env, shownView]);
   const deflScale = useMemo(() => {
     if (!ok) return 0;
     let mx = 0;
@@ -209,22 +241,26 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
 
   const loadGlyphs = () => {
     const out: React.ReactNode[] = [];
+    const only = showKey.startsWith("case:") ? showKey.slice(5) : null;
+    const tag = (lc?: LoadCase) => (cases.size > 1 || (lc ?? "D") !== "D" ? ` ${lc ?? "D"}` : "");
     for (const l of model.loads) {
+      if (only && (l.lc ?? "D") !== only) continue;
       const n = nodeAt(l.node); if (!n) continue;
       const x = geo.X(n.x), y = geo.Y(n.y), F = Math.hypot(l.Fx, l.Fy);
       if (F > 0) {
         const ux = l.Fx / F, uy = -l.Fy / F; // screen direction
         out.push(<g key={l.key}><Arrow x1={x - ux * 46} y1={y - uy * 46} x2={x - ux * 4} y2={y - uy * 4} cls="sa-load" />
-          <text className="sa-lt" x={x - ux * 52} y={y - uy * 52 - 3} textAnchor="middle">{f(F, 1)} kN</text></g>);
+          <text className="sa-lt" x={x - ux * 52} y={y - uy * 52 - 3} textAnchor="middle">{f(F, 1)} kN{tag(l.lc)}</text></g>);
       }
       if (l.Mz) {
         const r = 18, ccw = l.Mz > 0;
         out.push(<g key={l.key + "m"} className="sa-load"><path fill="none" d={`M${x + r},${y} A${r},${r} 0 1 ${ccw ? 0 : 1} ${x},${y - r}`} />
           <Arrow x1={x + (ccw ? 4 : -4)} y1={y - r} x2={x} y2={y - r} cls="sa-load" />
-          <text className="sa-lt" x={x + r + 4} y={y - r} >{f(Math.abs(l.Mz), 1)} kN·m</text></g>);
+          <text className="sa-lt" x={x + r + 4} y={y - r} >{f(Math.abs(l.Mz), 1)} kN·m{tag(l.lc)}</text></g>);
       }
     }
     for (const l of model.mloads) {
+      if (only && (l.lc ?? "D") !== only) continue;
       const g = memberGeom(l.member); if (!g) continue;
       const dirv = (sign: number): [number, number] => { // unit vector of the load in screen axes
         switch (l.dir) { case "gY": return [0, -sign]; case "gX": return [sign, 0]; case "ly": return [-g.s * sign, -g.c * sign]; default: return [g.c * sign, -g.s * sign]; }
@@ -233,7 +269,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         if (!l.P) continue;
         const p = along(g, Math.min(Math.max(l.at, 0), g.L)), [ux, uy] = dirv(Math.sign(l.P));
         out.push(<g key={l.key}><Arrow x1={p.X - ux * 46} y1={p.Y - uy * 46} x2={p.X - ux * 3} y2={p.Y - uy * 3} cls="sa-load" />
-          <text className="sa-lt" x={p.X - ux * 52} y={p.Y - uy * 52 - 3} textAnchor="middle">{f(Math.abs(l.P), 1)} kN</text></g>);
+          <text className="sa-lt" x={p.X - ux * 52} y={p.Y - uy * 52 - 3} textAnchor="middle">{f(Math.abs(l.P), 1)} kN{tag(l.lc)}</text></g>);
         continue;
       }
       const a = Math.max(0, l.from), b = Math.min(g.L, l.to ?? g.L), wm = Math.max(Math.abs(l.w1), Math.abs(l.w2));
@@ -248,7 +284,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
       }
       const mid = along(g, (a + b) / 2), [ux, uy] = dirv(Math.sign(l.w1 || l.w2) || 1);
       out.push(<g key={l.key}>{arrows}<polyline className="sa-load-line" points={tips.join(" ")} />
-        <text className="sa-lt" x={mid.X - ux * 44} y={mid.Y - uy * 44} textAnchor="middle">{l.w1 === l.w2 ? `${f(Math.abs(l.w1), 1)} kN/m` : `${f(l.w1, 1)} → ${f(l.w2, 1)} kN/m`}</text></g>);
+        <text className="sa-lt" x={mid.X - ux * 44} y={mid.Y - uy * 44} textAnchor="middle">{(l.w1 === l.w2 ? `${f(Math.abs(l.w1), 1)} kN/m` : `${f(l.w1, 1)} → ${f(l.w2, 1)} kN/m`) + tag(l.lc)}</text></g>);
     }
     return out;
   };
@@ -259,6 +295,21 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
     for (const b of model.members) {
       const g = memberGeom(b.id), r = ok.members[b.id]; if (!g || !r) continue;
       if (!diagramScale) continue;
+      const sg = shownView === "M" ? -1 : 1;
+      const e = env?.members[b.id];
+      if (e) { // envelope: the max and the min curve, each filled to the member line
+        const a0 = along(g, 0), b0 = along(g, g.L);
+        const curves = shownView === "N" ? [e.Nmax, e.Nmin] : shownView === "V" ? [e.Vmax, e.Vmin] : [e.Mmax, e.Mmin];
+        curves.forEach((vals, ci) => {
+          const pts = e.x.map((x, i) => along(g, x / 1000, sg * vals[i] * diagramScale));
+          out.push(<polygon key={`${b.id}e${ci}`} className={`sa-dg ${shownView} env${ci}`} points={[`${a0.X},${a0.Y}`, ...pts.map((p) => `${p.X},${p.Y}`), `${b0.X},${b0.Y}`].join(" ")} />);
+          const i = ci === 0 ? vals.indexOf(Math.max(...vals)) : vals.indexOf(Math.min(...vals)), v = vals[i];
+          if (Math.abs(v) * diagramScale < 6) return;
+          const p = along(g, e.x[i] / 1000, sg * v * diagramScale + Math.sign(sg * v) * 12);
+          out.push(<text key={`${b.id}et${ci}`} className="sa-dt" x={p.X} y={p.Y + 4} textAnchor="middle">{shownView === "M" ? f(kNm(v), 1) : f(kN(v), 1)}</text>);
+        });
+        continue;
+      }
       const dg = r.diagram, vals = shownView === "N" ? dg.N : shownView === "V" ? dg.V : dg.M;
       const sign = shownView === "M" ? -1 : 1; // moment drawn on the tension side
       const pts = dg.x.map((x, i) => along(g, x / 1000, sign * vals[i] * diagramScale));
@@ -277,7 +328,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   };
 
   const deflGlyphs = () => {
-    if (!ok || shownView !== "defl") return null;
+    if (!ok || shownView !== "defl" || env) return null;
     return model.members.map((b) => {
       const g = memberGeom(b.id), r = ok.members[b.id]; if (!g || !r) return null;
       const da = ok.disp[b.a], db = ok.disp[b.b];
@@ -293,9 +344,9 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   };
 
   const unit = shownView === "M" ? "kN·m" : "kN";
-  const viewNote = shownView === "M" ? "Bending moment, drawn on the tension side (kN·m)"
+  const viewNote = (env ? `${envMethod} envelope of ${env.n} combinations, max and min · ` : showLabel ? `${showLabel} · ` : "") + (shownView === "M" ? "Bending moment, drawn on the tension side (kN·m)"
     : shownView === "V" ? "Shear force (kN)" : shownView === "N" ? "Axial force, tension positive (kN)"
-    : shownView === "defl" ? (deflScale ? `Deflected shape, magnified ×${f(deflScale, 0)}` : "Nothing moves") : "Model";
+    : shownView === "defl" ? (deflScale ? `Deflected shape, magnified ×${f(deflScale, 0)}` : "Nothing moves") : "Model");
   const zeroNote = ["N", "V", "M"].includes(shownView) && !diagramScale ? " · zero in every member" : "";
 
   return (
@@ -315,11 +366,23 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
 
       <div className="chips sa-views" role="tablist">
         {(["model", "defl", "N", "V", "M"] as View[]).map((v) => (
-          <button key={v} type="button" className={`chip${shownView === v ? " on" : ""}`} disabled={!ok && v !== "model"} onClick={() => setView(v)}>
+          <button key={v} type="button" className={`chip${shownView === v ? " on" : ""}`} disabled={(!ok && v !== "model") || (!!env && v === "defl")} title={env && v === "defl" ? "Pick one combination to see its deflection" : undefined} onClick={() => setView(v)}>
             {v === "model" ? "Model" : v === "defl" ? "Deflection" : v === "N" ? "Axial N" : v === "V" ? "Shear V" : "Moment M"}
           </button>
         ))}
       </div>
+
+      <label className="sa-show">Results for
+        <select value={showKey} onChange={(e) => setShow(e.target.value)}>
+          <option value="all">All loads together, unfactored</option>
+          <optgroup label="Load cases">{LOAD_CASES.filter((k) => cases.has(k)).map((k) => <option key={k} value={`case:${k}`}>{CASE_LABEL[k]}</option>)}</optgroup>
+          {(["LRFD", "ASD"] as const).map((mt) => (
+            <optgroup key={mt} label={mt === "LRFD" ? "LRFD combinations (NSCP 203.3.1)" : "ASD combinations (NSCP 203.4.1)"}>
+              <option value={`env:${mt}`}>{mt} envelope, max and min of all</option>
+              {combos.filter((c) => c.method === mt).map((c) => <option key={c.id} value={`combo:${c.id}`}>{c.name}: {comboText(c, cases)}</option>)}
+            </optgroup>))}
+        </select>
+      </label>
 
       <div className="sa-canvas">
         <svg viewBox={`0 0 ${W} ${geo.H}`} role="img" aria-label={viewNote}>
@@ -354,7 +417,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
             );
           })}
         </svg>
-        <div className="tb-hint">{result.ok ? viewNote + zeroNote + (model.selfWeight ? " · self-weight included" : "") : <span className="sa-err">{result.reason}</span>}</div>
+        <div className="tb-hint">{result.ok ? viewNote + zeroNote + (model.selfWeight && (!factors || factors.D) ? " · self-weight included" : "") : <span className="sa-err">{result.reason}</span>}</div>
       </div>
 
       <div className="sa-file panel">
@@ -380,14 +443,14 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         )}
       </div>
 
-      {ok && <Results ok={ok} model={model} unit={unit} sel={sel} setSel={setSel} />}
+      {ok && (env ? <EnvResults env={env} model={model} sel={sel} setSel={setSel} /> : <Results ok={ok} model={model} unit={unit} sel={sel} setSel={setSel} />)}
 
-      {ok && (
+      {ok && !env && (
         <section className="sa-steps-wrap panel">
           <button type="button" className={`chip${showSteps ? " on" : ""}`} onClick={() => setShowSteps((v) => !v)} aria-expanded={showSteps}>
             {showSteps ? "Hide the working" : "Show the working, step by step"}
           </button>
-          {showSteps && <SaSteps model={toEngine(model)} nodeIds={model.nodes.map((n) => n.id)} />}
+          {showSteps && <SaSteps model={engineModel} nodeIds={model.nodes.map((n) => n.id)} />}
         </section>
       )}
 
@@ -467,11 +530,12 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
               })()}</small></label>
             <h3 className="sa-h3">Loads at nodes</h3>
             <table className="sa-tbl">
-              <thead><tr><th>Node</th><th>Fx (kN)</th><th>Fy (kN)</th><th>Mz (kN·m)</th><th /></tr></thead>
+              <thead><tr><th>Case</th><th>Node</th><th>Fx (kN)</th><th>Fy (kN)</th><th>Mz (kN·m)</th><th /></tr></thead>
               <tbody>{model.loads.map((l) => {
                 const set = (p: Partial<typeof l>) => upd((m) => ({ ...m, loads: m.loads.map((q) => (q.key === l.key ? { ...q, ...p } : q)) }));
                 return (
                   <tr key={l.key}>
+                    <td><CaseSel v={l.lc} set={(lc) => set({ lc })} /></td>
                     <td><select value={l.node} onChange={(e) => set({ node: e.target.value })}>{model.nodes.map((n) => <option key={n.id}>{n.id}</option>)}</select></td>
                     <td><Num v={l.Fx} set={(Fx) => set({ Fx })} /></td><td><Num v={l.Fy} set={(Fy) => set({ Fy })} /></td><td><Num v={l.Mz} set={(Mz) => set({ Mz })} /></td>
                     <td><button type="button" className="sa-x" aria-label="Remove load" onClick={() => upd((m) => ({ ...m, loads: m.loads.filter((q) => q.key !== l.key) }))}>×</button></td>
@@ -482,11 +546,12 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
 
             <h3 className="sa-h3">Loads on members</h3>
             <table className="sa-tbl">
-              <thead><tr><th>Member</th><th>Type</th><th>Direction</th><th>Value</th><th>Where (m from start)</th><th /></tr></thead>
+              <thead><tr><th>Case</th><th>Member</th><th>Type</th><th>Direction</th><th>Value</th><th>Where (m from start)</th><th /></tr></thead>
               <tbody>{model.mloads.map((l) => {
                 const set = (p: Partial<UMLoad>) => upd((m) => ({ ...m, mloads: m.mloads.map((q) => (q.key === l.key ? ({ ...q, ...p } as UMLoad) : q)) }));
                 return (
                   <tr key={l.key}>
+                    <td><CaseSel v={l.lc} set={(lc) => set({ lc })} /></td>
                     <td><select value={l.member} onChange={(e) => set({ member: e.target.value })}>{model.members.map((b) => <option key={b.id}>{b.id}</option>)}</select></td>
                     <td>{l.kind === "point" ? "Point" : "Distributed"}</td>
                     <td><select value={l.dir} onChange={(e) => set({ dir: e.target.value as LoadDir })}>{(Object.keys(DIR_LABEL) as LoadDir[]).map((d) => <option key={d} value={d}>{DIR_LABEL[d]}</option>)}</select></td>
@@ -504,7 +569,24 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
               <button type="button" className="chip sa-add" onClick={() => addMLoad("dist")} disabled={!model.members.length}>＋ Distributed load</button>
               <button type="button" className="chip sa-add" onClick={() => addMLoad("point")} disabled={!model.members.length}>＋ Point load</button>
             </div>
-            <p className="fine">Signs follow the axes: x right, y up, moments counterclockwise. A downward load is negative. Distributed loads are per metre of member length.</p>
+            <p className="fine">Signs follow the axes: x right, y up, moments counterclockwise. A downward load is negative. Distributed loads are per metre of member length. Put each load in its case (D dead, L live, Lr roof live, W wind, E earthquake); self-weight is dead load. Enter loads at service level: the combinations apply the factors.</p>
+
+            <h3 className="sa-h3">Load combinations</h3>
+            <div className="sa-design">
+              <label>Live load factor f₁ in LRFD 3a, 4 and 5
+                <select value={design.f1} onChange={(e) => upd((m) => ({ ...m, design: { ...design, f1: Number(e.target.value) === 1 ? 1 : 0.5 } }))}>
+                  <option value={0.5}>0.5, other live loads</option>
+                  <option value={1}>1.0, public assembly, live load over 4.8 kPa, or garages</option>
+                </select></label>
+              <label className="sa-sw"><input type="checkbox" checked={design.reverse} onChange={(e) => upd((m) => ({ ...m, design: { ...design, reverse: e.target.checked } }))} />
+                Also check wind and earthquake acting the other way (−W, −E)</label>
+            </div>
+            <div className="tb-table"><table>
+              <thead><tr><th>Combination</th><th>Factored loads</th></tr></thead>
+              <tbody>{combos.map((c) => (
+                <tr key={c.id} className={showKey === `combo:${c.id}` ? "on" : ""} onClick={() => setShow(`combo:${c.id}`)}><td>{c.name}</td><td>{comboText(c, cases)}</td></tr>))}</tbody>
+            </table></div>
+            <p className="fine">NSCP 2015 basic combinations, Sec. 203.3.1 for strength design (LRFD) and Sec. 203.4.1 for allowable stress design (ASD), with F, H, T and R taken as zero. Combinations that come out the same for the loads in this model are listed once. Tap a row to see its results.</p>
           </div>
         )}
       </section>
@@ -512,6 +594,61 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
       <p className="fine">Linear elastic, first order, small deflections; shear deformation ignored. Check results by hand or another program before relying on them for design.</p>
       <OfflineButton urls={["/analysis"]} label="Save this page for offline use" />
     </div>
+  );
+}
+
+function CaseSel({ v, set }: { v?: LoadCase; set: (lc: LoadCase | undefined) => void }) {
+  return (
+    <select className="sa-lc" value={v ?? "D"} aria-label="Load case" onChange={(e) => set(e.target.value === "D" ? undefined : (e.target.value as LoadCase))}>
+      {LOAD_CASES.map((k) => <option key={k} value={k}>{k}</option>)}
+    </select>
+  );
+}
+
+function EnvResults({ env, model, sel, setSel }: { env: Env; model: UModel; sel: Sel; setSel: (s: Sel) => void }) {
+  const by = (s: string) => <small className="sa-by">{s}</small>;
+  const sup = new Set(model.supports.map((s) => s.node));
+  return (
+    <section className="sa-results">
+      <div className="sa-res-grid">
+        <div className="tb-table">
+          <h3 className="sa-h3">Reactions, min and max</h3>
+          <table><thead><tr><th>Node</th><th>Rx (kN)</th><th>Ry (kN)</th><th>Mz (kN·m)</th></tr></thead>
+            <tbody>{model.nodes.filter((n) => sup.has(n.id)).map((n) => {
+              const r = env.reactions[n.id]; if (!r) return null;
+              const cell = (p: typeof r.Rx, k: (v: number) => number) => <td>{f(k(p[0].v))} {by(p[0].by)}<br />{f(k(p[1].v))} {by(p[1].by)}</td>;
+              return <tr key={n.id} className={sel?.kind === "node" && sel.id === n.id ? "on" : ""} onClick={() => setSel({ kind: "node", id: n.id })}><td>{n.id}</td>{cell(r.Rx, kN)}{cell(r.Ry, kN)}{cell(r.Mz, kNm)}</tr>;
+            })}</tbody></table>
+        </div>
+        <div className="tb-table">
+          <h3 className="sa-h3">Largest node movements</h3>
+          <table><thead><tr><th>Node</th><th>ux (mm)</th><th>uy (mm)</th></tr></thead>
+            <tbody>{model.nodes.map((n) => {
+              const d = env.disp[n.id]; if (!d) return null;
+              return <tr key={n.id}><td>{n.id}</td><td>{f(d.ux.v, 3)} {d.ux.by && by(d.ux.by)}</td><td>{f(d.uy.v, 3)} {d.uy.by && by(d.uy.by)}</td></tr>;
+            })}</tbody></table>
+        </div>
+      </div>
+      <div className="tb-table">
+        <h3 className="sa-h3">Members, design values</h3>
+        <table><thead><tr><th>Member</th><th>M+ (kN·m)</th><th>M− (kN·m)</th><th>V max (kN)</th><th>N tension (kN)</th><th>N compression (kN)</th><th>Deflection (mm)</th></tr></thead>
+          <tbody>{model.members.map((b) => {
+            const e = env.members[b.id]; if (!e) return null;
+            const x = e.ext;
+            return (
+              <tr key={b.id} className={sel?.kind === "member" && sel.id === b.id ? "on" : ""} onClick={() => setSel({ kind: "member", id: b.id })}>
+                <td>{b.id}</td>
+                <td>{x.Mmax.v > 1 ? <>{f(kNm(x.Mmax.v))} <small>@ {f(x.Mmax.at / 1000)} m</small> {by(x.Mmax.by)}</> : "–"}</td>
+                <td>{x.Mmin.v < -1 ? <>{f(kNm(x.Mmin.v))} <small>@ {f(x.Mmin.at / 1000)} m</small> {by(x.Mmin.by)}</> : "–"}</td>
+                <td>{f(kN(Math.abs(x.Vabs.v)))} {by(x.Vabs.by)}</td>
+                <td>{x.Nmax.v > 1 ? <>{f(kN(x.Nmax.v))} {by(x.Nmax.by)}</> : "–"}</td>
+                <td>{x.Nmin.v < -1 ? <>{f(kN(x.Nmin.v))} {by(x.Nmin.by)}</> : "–"}</td>
+                <td>{f(x.vabs.v, 3)} {x.vabs.by && by(x.vabs.by)}</td>
+              </tr>);
+          })}</tbody></table>
+        <p className="fine">Each value is the largest or smallest over all the combinations in this envelope, with the combination that gives it. Pick a single combination above to see its full results and the working.</p>
+      </div>
+    </section>
   );
 }
 
