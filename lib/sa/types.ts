@@ -57,6 +57,9 @@ export type SaOk = {
   /** Σ loads + Σ reactions about the origin; ≈ 0 when the solve is right (N, N, N·mm). */
   residual: Vec3;
   steps?: MemberStep[];
+  /** With `steps`: the assembled global stiffness (springs included, N·mm units by DOF), load vector F (joint loads + Tᵀp),
+   *  and the rotation DOFs restrained automatically at all-pinned nodes. */
+  system?: { K: Mat; F: number[]; auto: number[] };
 };
 export type SaFail = { ok: false; code: "input" | "mechanism"; reason: string };
 export type SaResult = SaOk | SaFail;

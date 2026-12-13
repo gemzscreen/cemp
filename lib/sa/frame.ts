@@ -184,5 +184,6 @@ export function analyse(model: SaModel, opts: AnalyseOpts = {}): SaResult {
     }
   }
 
-  return { ok: true, dof, free, fixed, disp, reactions, members: memberOut, hinged, residual, ...(opts.steps ? { steps } : {}) };
+  const system = opts.steps ? { K: Kfree.map((r) => Array.from(r)), F: Array.from(F), auto: [...auto] } : undefined;
+  return { ok: true, dof, free, fixed, disp, reactions, members: memberOut, hinged, residual, ...(opts.steps ? { steps, system } : {}) };
 }

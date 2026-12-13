@@ -2,6 +2,13 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.17.0: Structural Analysis SA-04 - working, saving, offline (2026-12-13)
+- **Step-by-step working** (`components/SaSteps.tsx`, behind "Show the working"): DOF table, symbolic k′ and T, each member's k′ and k = Tᵀk′T in kN/m, kN, kN·m units (pinned ends condensed), fixed-end forces, K_ff·d_f = F_f (printed when ≤ 12 free DOFs), d_f, reactions R_s = K_sf·d_f − F_s, member end forces q = k′d′ + q_F, equilibrium check. KaTeX is imported only when the panel opens.
+- Engine: `analyse(model, { steps: true })` also returns `system` (assembled K with springs, F, auto-restrained DOFs). Results unchanged.
+- **Saving** (`lib/sa/store.ts`): model name; Save goes to the account (`sa_models`) and falls back to this device (localStorage) when offline or before the migration is applied; Open lists both; delete with confirmation. The model in progress is kept as a draft on the device and restored on reload. Download/open `.json` (format `cemp-sa/1`), validated on load.
+- **Migration (not applied)**: `supabase/migrations/20261213120000_v2_17_0_sa_models.sql` creates `sa_models` (own rows only, RLS). Apply it with `apply_migration` when deploying; until then saves stay on the device and the page says so.
+- **Offline**: "Save this page for offline use" precaches `/analysis`; the analysis needs no server.
+
 ## v2.16.0: Structural Analysis SA-03 - the /analysis page (2026-12-13)
 - **Page** `app/(app)/analysis` with `components/FrameAnalyzer.tsx` (client). Dashboard tile "Structural Analysis" and a Library menu entry.
 - **Editor model** `lib/sa/ui.ts`: nodes (m), members (E MPa, A mm², I ×10⁶ mm⁴, pin at start/end), supports (fixed, pinned, roller holding Y, roller holding X), node loads (kN, kN·m) and member loads (distributed kN/m, linear w1→w2 over a range, or point kN; global X/Y or member axes). `toEngine` converts to N/mm; `fromEngine` and `EXAMPLES` load 8 of the validation cases as starting models. Renaming or deleting a node carries through members, supports and loads.
