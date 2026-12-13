@@ -1,7 +1,7 @@
 // v2.23.0 (SA-10): RC column design to NSCP 2015 Vol. 1 (ACI 318-14 numbering with a leading 4), LRFD.
 // Rectangular tied columns bending in the plane of the frame: P-M interaction by strain compatibility (422.2,
 // εcu = 0.003, Whitney block with β1, 421.2.2 φ from 0.65 to 0.90), φPn,max = 0.65 × 0.80 Po (422.4.2.1), the
-// non-sway moment magnifier δns with (EI)eff = 0.25 Ec Ig and M2,min (406.6.4), shear with axial compression (422.5)
+// non-sway moment magnifier δns with (EI)eff = 0.4 Ec Ig/(1 + βdns) (406.6.4.4.4a, p. 4-40) and M2,min (406.6.4), shear with axial compression (422.5)
 // and the detailing limits on ρg (410.6.1.1), bar spacing (425.2.3) and ties (425.7.2.1).
 // Bars: nf on each of the two faces across the bending plane, plus ns intermediate bars on each side face, all one size;
 // the same fy 415 MPa, fyt 275 MPa and 40 mm cover to ties as the RC beams (SA-09) and STRUCTEST's column card.
@@ -70,11 +70,20 @@ export function pmRatio(s: RcSection, L: Layer[], Mu: number, Pu: number) {
 
 /** Demand of one combination: largest compression Pu, largest tension Pt, the least compressive force Nmax (tension +,
  *  used for shear), end moments (sagging sign), largest moment and shear. */
-export type ColDemand = { combo: string; Pu: number; Pt: number; Nmax: number; Ma: number; Mb: number; Mmax: number; V: number; transverse: boolean; second?: boolean };
+export type ColDemand = { combo: string; Pu: number; Pt: number; Nmax: number; Ma: number; Mb: number; Mmax: number; V: number; transverse: boolean; second?: boolean;
+  /** βdns = factored sustained (dead) axial load / Pu in the same combination (406.6.4.4.4); missing = 0.6, which gives the old 0.25 Ec Ig. */
+  bdns?: number };
 
-/** Non-sway moment magnification (406.6.4) with k ℓu from the member length. */
+/** βdns used when a demand carries none: 0.4/(1 + 0.6) = 0.25, the value before v3.4.1. */
+export const BDNS_DEFAULT = 0.6;
+
+/** Non-sway moment magnification (406.6.4) with k ℓu from the member length.
+ *  v3.4.1 (audit item 54): (EI)eff = 0.4 Ec Ig/(1 + βdns), NSCP 2015 eq. 406.6.4.4.4a, p. 4-40 (PDF 388). The fixed
+ *  0.25 Ec Ig used before is that equation with βdns = 0.6 and was too stiff where dead load is more than 60 % of Pu,
+ *  as in 1.4D (βdns = 1, (EI)eff = 0.2 Ec Ig). */
 export function magnify(s: RcSection, d: ColDemand, kLu: number) {
-  const Ec = 4700 * Math.sqrt(s.fc), Ig = (s.b * s.h ** 3) / 12, EI = 0.25 * Ec * Ig, Pc = (Math.PI ** 2 * EI) / kLu ** 2;
+  const bdns = Math.min(1, Math.max(0, d.bdns ?? BDNS_DEFAULT));
+  const Ec = 4700 * Math.sqrt(s.fc), Ig = (s.b * s.h ** 3) / 12, EI = (0.4 * Ec * Ig) / (1 + bdns), Pc = (Math.PI ** 2 * EI) / kLu ** 2;
   const M2 = Math.max(Math.abs(d.Ma), Math.abs(d.Mb)), M1 = Math.min(Math.abs(d.Ma), Math.abs(d.Mb));
   const single = d.Ma * d.Mb >= 0; // sagging-sign end moments of the same sign: single curvature
   const r = M2 > 0 ? (single ? -1 : 1) * (M1 / M2) : -1;
@@ -82,7 +91,7 @@ export function magnify(s: RcSection, d: ColDemand, kLu: number) {
   const M2min = d.Pu * (15 + 0.03 * s.h);
   const den = 1 - d.Pu / (0.75 * Pc), dns = den <= 0 ? Infinity : Math.max(1, Cm / den);
   const Mc = Math.max(dns * Math.max(M2, M2min), d.Mmax);
-  return { Ec, EI, Pc, M1, M2, r, Cm, M2min, dns, Mc, slender: (kLu / (0.3 * s.h)), limit: Math.min(40, 34 - 12 * r) };
+  return { Ec, EI, Pc, bdns, M1, M2, r, Cm, M2min, dns, Mc, slender: (kLu / (0.3 * s.h)), limit: Math.min(40, 34 - 12 * r) };
 }
 
 export type ColPartKey = "pm" | "shear" | "detail";
@@ -91,15 +100,19 @@ export type ColCheck = { ratio: number; governs: ColPartKey; combo: string; part
 
 const rr = (x: number, p = 2) => (Number.isFinite(x) ? (Math.round(x * 10 ** p) / 10 ** p).toString() : "∞");
 
-/** Detailing ratio: ρg in 1 % to 8 %, clear spacing on the faces, tie spacing. */
+/** Least tie bar, NSCP 2015 425.7.2.2, p. 4-170 (PDF 518): 10 mm around bars up to 32 mm, 12 mm around 36 mm and larger. */
+export const tieMin = (db: number) => (db >= 36 ? 12 : 10);
+
+/** Detailing ratio: ρg in 1 % to 8 %, clear spacing on the faces, tie spacing, tie size. */
 export function detailing(s: RcSection, x: ColBarsFull) {
   const L = layers(s, x), { Ag, Ast } = capacities(s, L), rho = Ast / Ag;
   const clearF = x.nf > 1 ? (s.b - 2 * COVER - 2 * x.ds - x.nf * x.db) / (x.nf - 1) : Infinity;
   const clearS = (s.h - 2 * (COVER + x.ds) - (x.ns + 2) * x.db) / (x.ns + 1);
   const clearMin = Math.max(40, 1.5 * x.db, (4 / 3) * DAGG);
   const sTie = Math.min(16 * x.db, 48 * x.ds, Math.min(s.b, s.h));
-  const ratio = Math.max(0.01 / rho, rho / 0.08, clearMin / Math.max(Math.min(clearF, clearS), 0.01), x.s / sTie);
-  return { rho, clearF, clearS, clearMin, sTie, ratio, Ast };
+  const dsMin = tieMin(x.db);
+  const ratio = Math.max(0.01 / rho, rho / 0.08, clearMin / Math.max(Math.min(clearF, clearS), 0.01), x.s / sTie, x.ds >= dsMin ? 0 : dsMin / x.ds); // tie size is pass or fail, so a tie at the minimum does not show as 1.0
+  return { rho, clearF, clearS, clearMin, sTie, dsMin, ratio, Ast };
 }
 
 export function checkColumn(s: RcSection, x: ColBarsFull, d: ColDemand, kLu: number): ColCheck {
@@ -112,7 +125,7 @@ export function checkColumn(s: RcSection, x: ColBarsFull, d: ColDemand, kLu: num
 
   const m = magnify(s, d, kLu);
   steps.push(`Slenderness: k ℓu / r = ${rr(kLu, 0)} / (0.3 × ${s.h}) = ${rr(m.slender, 1)}; non-sway limit 34 − 12(M1/M2) ≤ 40 = ${rr(m.limit, 1)} (406.2.5)`);
-  steps.push(`Magnifier: (EI)eff = 0.25 Ec Ig = ${rr(m.EI / 1e9, 1)} kN·m²; Pc = π²(EI)eff/(k ℓu)² = ${rr(m.Pc / 1e3, 1)} kN; Cm = ${d.transverse ? "1.0 (load along the member)" : `0.6 − 0.4(M1/M2) = 0.6 − 0.4 × ${rr(m.r, 3)} = ${rr(m.Cm, 3)}`}`);
+  steps.push(`Magnifier: βdns = ${d.bdns == null ? `${BDNS_DEFAULT} (assumed)` : `Pu,D/Pu = ${rr(m.bdns, 3)}`} (dead load taken as the sustained load); (EI)eff = 0.4 Ec Ig/(1 + βdns) = ${rr(m.EI / 1e9, 1)} kN·m² (406.6.4.4.4a); Pc = π²(EI)eff/(k ℓu)² = ${rr(m.Pc / 1e3, 1)} kN; Cm = ${d.transverse ? "1.0 (load along the member)" : `0.6 − 0.4(M1/M2) = 0.6 − 0.4 × ${rr(m.r, 3)} = ${rr(m.Cm, 3)}`}`);
   steps.push(`δns = Cm/(1 − Pu/(0.75 Pc)) ≥ 1 = ${rr(m.dns, 3)}; M2,min = Pu(15 + 0.03h) = ${rr(m.M2min / 1e6)} kN·m; Mc = max(δns × max(M2, M2,min), largest moment) = ${rr(m.Mc / 1e6)} kN·m`);
   if (!Number.isFinite(m.dns)) warn.push(`Pu is above 0.75 Pc: the column buckles. Make it larger.`);
   if (d.second) steps.push(`Moments come from a second-order (P-Δ) analysis, so sway effects are already in them and δs is not applied (406.7); δns above covers the member's own bulge (P-δ)`);
@@ -130,10 +143,10 @@ export function checkColumn(s: RcSection, x: ColBarsFull, d: ColDemand, kLu: num
   const pS: ColPart = { key: "shear", label: "Shear", clause: "422.5, 409.6.3", demand: d.V / 1e3, cap: v.phiVn / 1e3, unit: "kN", ratio: Math.max(d.V / v.phiVn, v.VsReq / v.VsMax, x.s / v.sMax, v.avMin / v.Av) };
 
   const dt = detailing(s, x);
-  steps.push(`Detailing: ρg = ${rr(dt.rho * 100, 2)} % (1 % to 8 %, 410.6.1.1); clear gap ${rr(Math.min(dt.clearF, dt.clearS), 1)} mm ≥ max(40, 1.5db, 4/3 agg) = ${rr(dt.clearMin, 1)} mm (425.2.3); ties at ${x.s} ≤ min(16db, 48dtie, least side) = ${rr(dt.sTie, 0)} mm (425.7.2.1)`);
+  steps.push(`Detailing: ρg = ${rr(dt.rho * 100, 2)} % (1 % to 8 %, 410.6.1.1); clear gap ${rr(Math.min(dt.clearF, dt.clearS), 1)} mm ≥ max(40, 1.5db, 4/3 agg) = ${rr(dt.clearMin, 1)} mm (425.2.3); ties at ${x.s} ≤ min(16db, 48dtie, least side) = ${rr(dt.sTie, 0)} mm (425.7.2.1); tie ${x.ds} mm ≥ ${dt.dsMin} mm (425.7.2.2)`);
   if (dt.rho < 0.01) warn.push(`ρg = ${rr(dt.rho * 100, 2)} % is below the 1 % minimum.`);
   if (dt.rho > 0.04) warn.push(`ρg = ${rr(dt.rho * 100, 2)} % is above 4 %: lapped bars would crowd the section.`);
-  const pD: ColPart = { key: "detail", label: "Bar and tie detailing", clause: "410.6.1.1, 425.2.3, 425.7.2.1", demand: 0, cap: 0, unit: "", ratio: dt.ratio };
+  const pD: ColPart = { key: "detail", label: "Bar and tie detailing", clause: "410.6.1.1, 425.2.3, 425.7.2.1, 425.7.2.2", demand: 0, cap: 0, unit: "", ratio: dt.ratio };
 
   const parts = [pPM, pS, pD], top = parts.reduce((a, c) => (c.ratio > a.ratio ? c : a));
   steps.push(`Ratio = ${rr(top.ratio, 3)} (${top.label.toLowerCase()}, ${top.clause}) ${top.ratio <= 1 ? "≤ 1.00: OK" : "> 1.00: NOT OK"}`);

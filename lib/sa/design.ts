@@ -1,5 +1,5 @@
 // v2.21.0 (SA-08): steel checks for every member of a model over its LRFD combinations.
-import type { Run } from "./combos";
+import { solveCombos, type Run } from "./combos";
 import type { UModel } from "./ui";
 import { checkColumn, designColumn, type ColBars, type ColBarsFull, type ColCheck, type ColDemand } from "./rccol";
 import { checkRc, designBars, rcDemandOf, rcOf, type RcBars, type RcBarsFull, type RcCheck, type RcSection } from "./rc";
@@ -104,16 +104,36 @@ export function colDemandOf(combo: string, mf: Extract<Run["res"], { ok: true }>
   return { combo, Pu: d.Nc, Pt: d.Nt, Nmax: mf.diagram.max.N[1], Ma: d.Ma, Mb: d.Mb, Mmax: d.M, V: d.V, transverse: d.transverse, ...(second ? { second } : {}) };
 }
 
+/** v3.4.1 (audit item 54): the dead load of each combination alone (its D factor, first order), for βdns in
+ *  406.6.4.4.4 (p. 4-40). Dead load is taken as the only sustained load. null where the run has no D or did not solve. */
+function deadRuns(m: UModel, ok: Run[]): (Run | null)[] {
+  if (!ok.some((r) => r.combo.f.D)) return ok.map(() => null);
+  return ok.map((r) => {
+    const fD = r.combo.f.D ?? 0;
+    if (!fD) return null;
+    const run = solveCombos(m, [{ id: `${r.combo.id}·D`, name: `${r.combo.name}, dead load only`, method: "LRFD", f: { D: fD } }])[0];
+    return run && run.res.ok ? run : null;
+  });
+}
+
+/** βdns = factored dead axial compression / Pu in the same combination, 0 to 1 (0 when the combination has no dead load). */
+function withBdns(d: ColDemand, dead: Run | null, id: string): ColDemand {
+  if (d.Pu <= 0) return { ...d, bdns: 0 };
+  const PuD = dead && dead.res.ok ? Math.max(0, demandOf(dead.combo.name, dead.res.members[id]).Nc) : 0;
+  return { ...d, bdns: Math.min(1, PuD / d.Pu) };
+}
+
 /** second: the runs are second order (SA-11), so the column check leaves out the sway warning. */
 export function colChecks(m: UModel, runs: Run[], second = false): ColDesign[] | null {
   const ok = runs.filter((r) => r.combo.method === "LRFD" && r.res.ok);
   if (!ok.length || ok.length !== runs.filter((r) => r.combo.method === "LRFD").length) return null;
   const out: ColDesign[] = [];
+  const dead = deadRuns(m, ok);
   for (const b of m.members) {
     const sec = rcOf(b.sec);
     if (!sec || rcRole(m, b.id) !== "column") continue;
     const len = lengthsOf(m, b.id)!, k = b.kx ?? 1, kLu = k * len.L;
-    const dem = ok.map((r) => colDemandOf(r.combo.name, (r.res as Extract<typeof r.res, { ok: true }>).members[b.id], second));
+    const dem = ok.map((r, i) => withBdns(colDemandOf(r.combo.name, (r.res as Extract<typeof r.res, { ok: true }>).members[b.id], second), dead[i], b.id));
     const given = b.col ?? {}, bars = designColumn(sec, given, dem, kLu);
     const all = dem.map((d) => checkColumn(sec, bars, d, kLu)), best = all.reduce((a, c) => (c.ratio > a.ratio ? c : a));
     out.push({ id: b.id, sec, given, bars, kLu, k, best, all, dem });

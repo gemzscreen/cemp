@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { CALCS } from "../lib/calc";
 import { ES, FY, barArea, beta1 } from "../lib/beam";
 import { rcOf } from "../lib/sa/rc";
-import { LAYOUTS, capacities, checkColumn, curve, detailing, layers, magnify, pmRatio, pointAt, type ColBarsFull, type ColDemand } from "../lib/sa/rccol";
+import { LAYOUTS, capacities, checkColumn, curve, detailing, layers, magnify, pmRatio, pointAt, tieMin, type ColBarsFull, type ColDemand } from "../lib/sa/rccol";
 import { colChecks, rcChecks, rcRole } from "../lib/sa/design";
 import { combosFor, solveCombos } from "../lib/sa/combos";
 import { memberProps, rcRect } from "../lib/sa/library";
@@ -63,6 +63,17 @@ console.log("2. Hand values");
   near("δns single curvature", m2.dns, Math.max(1, 0.8 / (1 - 1.5e6 / (0.75 * Pc))), 1e-12, true);
   const m3 = magnify(s, { ...dm, Ma: 5e6, Mb: 5e6, Mmax: 5e6 }, 3500);
   near("M2,min = Pu(15 + 0.03h) governs (kN·m)", m3.Mc / 1e6, m3.dns * 1.5e6 * (15 + 12) / 1e6, 1e-9, true);
+  // v3.4.1, audit item 54: (EI)eff = 0.4 Ec Ig/(1 + βdns), NSCP 2015 eq. 406.6.4.4.4a, p. 4-40
+  const Ig = 400 ** 4 / 12;
+  near("βdns missing: 0.4/(1 + 0.6) = 0.25 Ec Ig (kN·m²)", m.EI / 1e9, (0.25 * Ec * Ig) / 1e9, 1e-9, true);
+  near("βdns = 1 (1.4D): (EI)eff = 0.2 Ec Ig (kN·m²)", magnify(s, { ...dm, bdns: 1 }, 3500).EI / 1e9, (0.2 * Ec * Ig) / 1e9, 1e-9, true);
+  near("βdns = 0: (EI)eff = 0.4 Ec Ig (kN·m²)", magnify(s, { ...dm, bdns: 0 }, 3500).EI / 1e9, (0.4 * Ec * Ig) / 1e9, 1e-9, true);
+  near("βdns = 0.45: Pc by hand (kN)", magnify(s, { ...dm, bdns: 0.45 }, 3500).Pc / 1e3, (Math.PI ** 2 * ((0.4 * Ec * Ig) / 1.45)) / 3500 ** 2 / 1e3, 1e-9, true);
+  yes("βdns = 1 magnifies more than the old 0.25 Ec Ig", magnify(s, { ...dm, Mb: 30e6, bdns: 1 }, 3500).dns > m2.dns);
+  yes("the step names 406.6.4.4.4a and βdns", checkColumn(s, x, { ...dm, bdns: 0.5 }, 3500).steps.some((t) => t.includes("406.6.4.4.4a") && t.includes("Pu,D/Pu = 0.5")));
+  // 425.7.2.2, p. 4-170: tie at least 10 mm around bars up to 32 mm, 12 mm around 36 mm and larger
+  yes("tieMin: 10 mm for 16 to 32 mm bars, 12 mm for 36 mm", [16, 20, 25, 28, 32].every((db) => tieMin(db) === 10) && tieMin(36) === 12);
+  yes("an 8 mm tie fails the detailing check", detailing(s, { ...x, ds: 8 }).ratio >= 10 / 8 - 1e-12);
 }
 
 console.log("3. Ratios on the φ diagram");
@@ -111,6 +122,20 @@ const slender = (): UModel => {
     }
     yes(`${d.id}: none of the ${lighter} lighter layouts passes`, lighterPass === 0);
     if (x.s + 25 <= Math.min(16 * x.db, 48 * x.ds, 300)) yes(`${d.id}: ties 25 mm wider fail`, d.dem.some((dm) => checkColumn(d.sec, { ...x, s: x.s + 25 }, dm, d.kLu).parts.find((p) => p.key === "shear")!.ratio > 1));
+  }
+  // βdns from each combination's own dead load: 1.4D gives 1, combinations with live load give PuD/Pu < 1
+  for (const d of cd) for (const [i, dm] of d.dem.entries()) {
+    const c = runs[i].combo, only = Object.entries(c.f).filter(([, v]) => v).map(([k]) => k);
+    if (dm.Pu > 0 && only.length === 1 && only[0] === "D") near(`${d.id} ${c.name}: βdns = 1`, dm.bdns!, 1, 1e-9, true);
+    yes(`${d.id} ${c.name}: 0 ≤ βdns ≤ 1`, dm.bdns! >= 0 && dm.bdns! <= 1);
+  }
+  {
+    const one = cd[0], i = runs.findIndex((r) => r.combo.f.D === 1.2 && r.combo.f.L === 1.6);
+    if (i >= 0) {
+      const dRun = solveCombos(m, [{ id: "d", name: "1.2D", method: "LRFD", f: { D: 1.2 } }])[0];
+      const PuD = -(dRun.res as Extract<typeof dRun.res, { ok: true }>).members[one.id].diagram.max.N[0];
+      near(`${one.id} 1.2D + 1.6L: βdns = Pu(1.2D)/Pu by a separate solve`, one.dem[i].bdns!, PuD / one.dem[i].Pu, 1e-9, true);
+    }
   }
   const m2 = example("rc-two-storey"); m2.members[0].col = { nf: 3, ns: 1, db: 20 }; m2.members[2].rcRole = "beam";
   const c2 = colChecks(m2, solveCombos(m2, combosFor(m2).filter((c) => c.method === "LRFD")))!;
