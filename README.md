@@ -88,6 +88,7 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v2.17.0 | Structural Analysis SA-04: step-by-step working (KaTeX), save to account or device, .json files, offline ✅ |
 | v2.18.0 | Structural Analysis SA-05: section and material library (W, SHS, CHS, RC), self-weight ✅ |
 | v2.19.0 | Structural Analysis SA-06: load cases, NSCP 2015 LRFD/ASD combinations, envelopes ✅ |
+| v2.20.0 | Structural Analysis SA-07: Excel export with live formulas, A4 calculation sheet ✅ |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |
