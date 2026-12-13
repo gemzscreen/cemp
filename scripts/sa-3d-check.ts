@@ -6,9 +6,12 @@
 // 4. A space truss (tripod) against statics and virtual work; truss joints get their rotations restrained.
 // 5. 2D models solved by lib/sa/frame.ts and again as 3D models in the plane Z = 0 agree.
 // 6. A 5-storey space frame: equilibrium, band reduction by reverse Cuthill-McKee, time; mechanisms are reported.
+// 7. (v3.1.0) the viewer: view matrices are rotations, the preset views project as drawn, the built-in models solve.
 // Writes /tmp/sa-3d.json for scripts/sa-3d-check.py (an independent dense numpy solve).
 import { writeFileSync } from "node:fs";
 import { analyse, analyse3, memberAxes, type SaModel, type SaOk, type Sa3Model, type Sa3Ok } from "../lib/sa";
+import { VIEWS, project, turn, viewMatrix } from "../lib/sa/view3d";
+import { EXAMPLES_3D } from "../lib/sa/examples3d";
 
 let fails = 0, n = 0;
 const near = (name: string, got: number, want: number, rel: number, abs = 0) => {
@@ -192,6 +195,24 @@ console.log("6. Space frame, band and mechanisms");
   const free: Sa3Model = { ...m, supports: [] };
   const f = analyse3(free);
   yes("an unsupported frame is reported as a mechanism", !f.ok && f.code === "mechanism");
+}
+
+console.log("7. Viewer");
+{
+  const close = (p: number[], q: number[]) => p.every((v, i) => Math.abs(v - q[i]) < 1e-12);
+  for (const v of [...VIEWS.map((x) => x.v), { yaw: 123, pitch: -37 }, { yaw: -170, pitch: 64 }]) {
+    const V = viewMatrix(v), ok = V.every((r, i) => V.every((q, j) => Math.abs(r[0] * q[0] + r[1] * q[1] + r[2] * q[2] - (i === j ? 1 : 0)) < 1e-12));
+    const c = [V[0][1] * V[1][2] - V[0][2] * V[1][1], V[0][2] * V[1][0] - V[0][0] * V[1][2], V[0][0] * V[1][1] - V[0][1] * V[1][0]];
+    yes(`view yaw ${v.yaw.toFixed(1)}°, pitch ${v.pitch.toFixed(1)}°: a right-handed rotation`, ok && close(c, V[2]));
+  }
+  const by = (k: string) => viewMatrix(VIEWS.find((x) => x.key === k)!.v), p = [3, 5, 7];
+  yes("front view draws X right and Y up", close(project(by("front"), p).slice(0, 2), [3, 5]));
+  yes("plan view draws X right and Z down the screen (towards the viewer)", close(project(by("top"), p).slice(0, 2), [3, -7]));
+  yes("side view draws Y up", Math.abs(project(by("side"), p)[1] - 5) < 1e-12);
+  const iso = by("iso"), len = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((e) => Math.hypot(...project(iso, e).slice(0, 2)));
+  yes("3D view is isometric: the three axes draw the same length", Math.abs(len[0] - len[1]) < 1e-12 && Math.abs(len[1] - len[2]) < 1e-12);
+  yes("pitch stops at ±90° and yaw wraps", turn({ yaw: 170, pitch: 80 }, 30, 30).pitch === 90 && Math.abs(turn({ yaw: 170, pitch: 0 }, 30, 0).yaw + 160) < 1e-9);
+  for (const e of EXAMPLES_3D) yes(`built-in model "${e.name}" solves`, analyse3(e.model).ok);
 }
 
 writeFileSync("/tmp/sa-3d.json", JSON.stringify(dump));
