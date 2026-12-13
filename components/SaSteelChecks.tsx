@@ -18,7 +18,8 @@ function Opt({ v, set, ph, step = "0.1", label }: { v?: number; set: (n: number 
   );
 }
 
-export default function SaSteelChecks({ model, design, setMember, setGrade, sel, setSel }: {
+export default function SaSteelChecks({ second, model, design, setMember, setGrade, sel, setSel }: {
+  second?: boolean;
   model: UModel; design: MemberDesign[] | null;
   setMember: (id: string, patch: Partial<UMember>) => void; setGrade: (g: SteelGrade) => void;
   sel: { kind: "node" | "member"; id: string } | null; setSel: (s: { kind: "member"; id: string } | null) => void;
@@ -28,7 +29,7 @@ export default function SaSteelChecks({ model, design, setMember, setGrade, sel,
   return (
     <section className="sa-results sa-steel panel">
       <h3 className="sa-h3">Steel design checks</h3>
-      <p className="fine">NSCP 2015 Chapter 5 (AISC 360-10), LRFD: tension, compression, bending about the strong axis, shear, and axial force with bending (H1), for every LRFD combination. Forces are first order with the B1 amplifier for members in compression; sway amplification (B2) isn&apos;t included yet, so check sway frames separately. Leave a length blank to use the member length.</p>
+      <p className="fine">NSCP 2015 Chapter 5 (AISC 360-10), LRFD: tension, compression, bending about the strong axis, shear, and axial force with bending (H1), for every LRFD combination. {second ? "Forces are from the second-order (P-Δ) analysis, so sway effects are in them (B2 isn't needed); members in compression still get B1 for their own bulge." : "Forces are first order with the B1 amplifier for members in compression; sway amplification (B2) isn't included, so for a sway frame switch on the second-order analysis above and use its forces."} Leave a length blank to use the member length.</p>
       {hasW && (
         <label className="sa-show">W shapes are
           <select value={model.design?.wGrade ?? "A36"} onChange={(e) => setGrade(e.target.value as SteelGrade)}>

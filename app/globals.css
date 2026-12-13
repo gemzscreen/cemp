@@ -877,7 +877,7 @@ html[data-theme="dark"] .btn:not(.ghost) { color: #1c2533; }
 html[data-theme="dark"] table th { color: var(--ink); }
 html[data-theme="dark"] .badge { filter: saturate(.9) brightness(.95); }
 /* Drawings, sketches, quotations and diagrams stay on paper: every colour inside them is tuned for a light ground. */
-html[data-theme="dark"] :is(.bo-elev, .bo-sec, .tb-canvas, .cpm-canvas, .dia, .diagram, .sketch, .quote-doc, .katex-display, svg.dg, .hz-scene, .pp-draw, .sa-canvas) {
+html[data-theme="dark"] :is(.bo-elev, .bo-sec, .tb-canvas, .cpm-canvas, .dia, .diagram, .sketch, .quote-doc, .katex-display, svg.dg, .hz-scene, .pp-draw, .sa-canvas, .sa-pm, .sa-buckle) {
   --ink: #1f2a37; --ink-2: #4b5563; --muted: #6b7280; --card: #ffffff; --line: #e5e0d4; --navy: #1e2b3c; --edge: #1e2b3c; --soft: #f4f6f9;
   color: var(--ink); color-scheme: light;
 }
@@ -1134,3 +1134,7 @@ html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
 .sa-pm-pt { fill: currentColor; fill-opacity: .45; }
 .sa-pm-gov { fill: #c92a2a; }
 .sa-pm-lbl { font-size: 10px; fill: currentColor; fill-opacity: .7; }
+.sa-buckle { max-width: 100%; height: auto; flex: none; }
+.sa-buckle-frame { stroke: currentColor; stroke-opacity: .3; stroke-width: 1.5; }
+.sa-buckle-mode { fill: none; stroke: #c92a2a; stroke-width: 2; }
+html[data-theme="dark"] :is(.sa-pm, .sa-buckle) { background: #fff; border-radius: 6px; }

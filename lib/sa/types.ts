@@ -61,5 +61,5 @@ export type SaOk = {
    *  and the rotation DOFs restrained automatically at all-pinned nodes. */
   system?: { K: Mat; F: number[]; auto: number[] };
 };
-export type SaFail = { ok: false; code: "input" | "mechanism"; reason: string };
+export type SaFail = { ok: false; code: "input" | "mechanism" | "buckling"; reason: string };
 export type SaResult = SaOk | SaFail;

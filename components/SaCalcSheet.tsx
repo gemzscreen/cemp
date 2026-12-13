@@ -5,21 +5,24 @@
 // 4 results for the view picked on the page (drawings of M, V, N and deflection, and the tables),
 // 5 steel member checks (v2.21.0, SA-08) when the model has steel library sections,
 // 6 RC beam design (v2.22.0, SA-09) when it has RC rectangles, 7 RC column design (v2.23.0, SA-10)
-// (numbers close up when a section is missing).
+// 8 second-order (P-Δ) analysis and buckling (v2.24.0, SA-11) when that panel is on (numbers close up when a
+// section is missing).
 import type { SaOk } from "@/lib/sa";
 import { CASE_LABEL, LOAD_CASES, comboText, type Combo, type Env, type LoadCase } from "@/lib/sa/combos";
 import { DIR_LABEL, SUPPORT_LABEL, type UModel } from "@/lib/sa/ui";
 import FrameSvg, { type View } from "@/components/SaFrameSvg";
 import type { ColDesign, MemberDesign, RcDesign } from "@/lib/sa/design";
 import { PmChart } from "@/components/SaRcColumns";
+import { BuckleSvg } from "@/components/SaSecondOrder";
+import type { SecondRun } from "@/lib/sa/second";
 import { W_GRADES } from "@/lib/sa/steel";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
 const kN = (n: number) => n / 1000, kNm = (n: number) => n / 1e6;
 
-export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only, steel, rc, cols }: {
+export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only, steel, rc, cols, second, secondUsed, secondReduce }: {
   name: string; date: string; version: string; model: UModel; ok: SaOk; env: Env | null; label: string;
-  combos: Combo[]; cases: Set<LoadCase>; only: LoadCase | null; steel?: MemberDesign[] | null; rc?: RcDesign[] | null; cols?: ColDesign[] | null;
+  combos: Combo[]; cases: Set<LoadCase>; only: LoadCase | null; steel?: MemberDesign[] | null; rc?: RcDesign[] | null; cols?: ColDesign[] | null; second?: SecondRun[] | null; secondUsed?: boolean; secondReduce?: boolean;
 }) {
   const sup = new Set(model.supports.map((s) => s.node));
   const len = (id: string) => {
@@ -216,6 +219,26 @@ export default function SaCalcSheet({ name, date, version, model, ok, env, label
                 {d.best.warn.length > 0 && <p className="sa-calc-note">{d.best.warn.join(" ")}</p>}
               </div>
             ))}
+          </section>
+        );
+      })()}
+      {second && second.length > 0 && (() => {
+        const n = (combos.length > 0 ? 5 : 4) + (steel && steel.some((d) => d.best) ? 1 : 0) + (rc && rc.length > 0 ? 1 : 0) + (cols && cols.length > 0 ? 1 : 0);
+        const gov = second.filter((r) => r.buckle.ok).reduce<SecondRun | null>((a, r) => (!a || (r.buckle.ok && a.buckle.ok && r.buckle.factors[0] < a.buckle.factors[0]) ? r : a), null);
+        return (
+          <section className="sa-calc-break sa-calc-steel">
+            <h2>{n}. Second-order (P-Δ) analysis and buckling</h2>
+            <p>Elastic buckling load factor λ from K φ = λ(−K<sub>G</sub>)φ with the first-order axial forces, each member split into 4 elements. P-Δ analysis: the frame is solved again with each member&apos;s geometric stiffness for its axial force until the forces settle; moments between member ends follow from the end forces. {secondReduce ? "Stiffness reduced for strength design: steel 0.8 EA and EI (AISC 360 C2.3), RC columns 0.70 Ig, RC beams 0.35 Ig (NSCP 406.6.3.1.1)." : "Stiffness as entered (not reduced)."} No notional loads or out-of-plumb. {secondUsed ? "The design checks above use the second-order forces." : "The design checks above use first-order forces."}</p>
+            <table className="sa-calc-tbl">
+              <thead><tr><th>Combination</th><th>λ</th><th>Sway amplification</th><th>1/(1 − 1/λ)</th><th>Solves</th></tr></thead>
+              <tbody>{second.map((r) => {
+                const lam = r.buckle.ok ? r.buckle.factors[0] : NaN;
+                return <tr key={r.combo.id}><td>{r.combo.name}</td><td className={lam < 1 ? "sa-over" : ""}>{r.buckle.ok ? f(lam, 3) : "–"}{lam < 1 ? " BUCKLES" : ""}</td>
+                  <td>{r.res.ok ? (r.pd.amp === 1 ? "no sway" : `${f(r.pd.amp, 3)} (node ${r.pd.node})`) : "does not solve"}</td>
+                  <td>{r.buckle.ok && r.res.ok && r.pd.amp !== 1 && lam > 1 ? f(1 / (1 - 1 / lam), 3) : "–"}</td><td>{r.pd.iter}</td></tr>;
+              })}</tbody>
+            </table>
+            {gov && gov.buckle.ok && <div className="sa-calc-steelm"><h3>First buckled shape, {gov.combo.name}</h3><BuckleSvg model={model} mode={gov.buckle.modes[0]} width={300} height={200} /></div>}
           </section>
         );
       })()}

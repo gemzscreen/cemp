@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.24.0: Structural Analysis SA-11 - P-Δ analysis and buckling (2026-12-13)
+
+- Second-order panel on `/analysis` (off until switched on): P-Δ analysis of every LRFD combination with the consistent geometric stiffness, iterated until the axial forces settle (tolerance 1e-7, at most 50 solves), and the elastic buckling load factor λ with 4 elements per member and the first buckled shape.
+- Sway amplification at the node with the largest first-order sway, shown beside 1/(1 − 1/λ). Optional stiffness reduction (on by default): steel 0.8E, RC columns 0.7Ig, RC beams 0.35Ig.
+- A box sends the second-order forces to the steel and RC column design; B2 and δs are then not applied, and B1 and δns stay. With first-order forces the notes say so.
+- A fast eigen solver of our own (`lib/sa/eigen.ts`: Householder, Sturm bisection, inverse iteration), no new package.
+- The printed calculation sheet adds a second-order section with the λ table and the buckled shape.
+- Checks: `scripts/sa-second-check.ts` (Euler loads for four end conditions, cantilever P-Δ against the exact formula, portal against B2 and 1/(1 − 1/λ), buckling cut-off) and `scripts/sa-second-check.py` (an independent numpy recalculation of λ and the P-Δ displacements).
+
 ## v2.23.0: Structural Analysis SA-10 - RC column design (2026-12-13)
 
 - RC column design on `/analysis`: tied rectangular columns with bars on each face and side, designed (or checked when given) for every LRFD combination: P-M interaction by strain compatibility with φPn,max = 0.65 × 0.80 Po, the non-sway moment magnifier δns with M2,min, shear with axial force, and bar ratio, bar spacing and tie spacing (NSCP 2015 Vol. 1).

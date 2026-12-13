@@ -5,7 +5,8 @@
 // and the detailing limits on ρg (410.6.1.1), bar spacing (425.2.3) and ties (425.7.2.1).
 // Bars: nf on each of the two faces across the bending plane, plus ns intermediate bars on each side face, all one size;
 // the same fy 415 MPa, fyt 275 MPa and 40 mm cover to ties as the RC beams (SA-09) and STRUCTEST's column card.
-// Not included: sway magnification δs (needs P-Δ, SA-11), biaxial bending, spiral columns, seismic detailing.
+// Sway: with first-order forces δs is not applied (warning when k ℓu/r > 22); with the SA-11 second-order forces the
+// sway effect is in the moments. Not included: biaxial bending, spiral columns, seismic detailing.
 import { COVER, DAGG, ES, FY, barArea, beta1, phiFlex } from "@/lib/beam";
 import { shear, type RcSection } from "./rc";
 
@@ -69,7 +70,7 @@ export function pmRatio(s: RcSection, L: Layer[], Mu: number, Pu: number) {
 
 /** Demand of one combination: largest compression Pu, largest tension Pt, the least compressive force Nmax (tension +,
  *  used for shear), end moments (sagging sign), largest moment and shear. */
-export type ColDemand = { combo: string; Pu: number; Pt: number; Nmax: number; Ma: number; Mb: number; Mmax: number; V: number; transverse: boolean };
+export type ColDemand = { combo: string; Pu: number; Pt: number; Nmax: number; Ma: number; Mb: number; Mmax: number; V: number; transverse: boolean; second?: boolean };
 
 /** Non-sway moment magnification (406.6.4) with k ℓu from the member length. */
 export function magnify(s: RcSection, d: ColDemand, kLu: number) {
@@ -114,7 +115,8 @@ export function checkColumn(s: RcSection, x: ColBarsFull, d: ColDemand, kLu: num
   steps.push(`Magnifier: (EI)eff = 0.25 Ec Ig = ${rr(m.EI / 1e9, 1)} kN·m²; Pc = π²(EI)eff/(k ℓu)² = ${rr(m.Pc / 1e3, 1)} kN; Cm = ${d.transverse ? "1.0 (load along the member)" : `0.6 − 0.4(M1/M2) = 0.6 − 0.4 × ${rr(m.r, 3)} = ${rr(m.Cm, 3)}`}`);
   steps.push(`δns = Cm/(1 − Pu/(0.75 Pc)) ≥ 1 = ${rr(m.dns, 3)}; M2,min = Pu(15 + 0.03h) = ${rr(m.M2min / 1e6)} kN·m; Mc = max(δns × max(M2, M2,min), largest moment) = ${rr(m.Mc / 1e6)} kN·m`);
   if (!Number.isFinite(m.dns)) warn.push(`Pu is above 0.75 Pc: the column buckles. Make it larger.`);
-  if (m.slender > 22) warn.push(`k ℓu / r = ${rr(m.slender, 1)} > 22: in an unbraced (sway) frame the sway magnifier δs is needed, which comes with P-Δ analysis in a later version. Only the non-sway magnifier is applied here.`);
+  if (d.second) steps.push(`Moments come from a second-order (P-Δ) analysis, so sway effects are already in them and δs is not applied (406.7); δns above covers the member's own bulge (P-δ)`);
+  else if (m.slender > 22) warn.push(`k ℓu / r = ${rr(m.slender, 1)} > 22: in an unbraced (sway) frame the sway magnifier δs is needed, which comes with P-Δ analysis in a later version. Only the non-sway magnifier is applied here.`);
   if (m.slender > 100) warn.push(`k ℓu / r = ${rr(m.slender, 1)} > 100: NSCP 406.2.6 requires a second-order analysis.`);
 
   // P-M: tension demands (no compression in the combination) are checked at the tension force with the largest moment.

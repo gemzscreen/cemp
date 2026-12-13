@@ -64,12 +64,13 @@ export function rcRole(m: UModel, id: string): "beam" | "column" {
 
 export type ColDesign = { id: string; sec: RcSection; given: ColBars; bars: ColBarsFull; kLu: number; k: number; best: ColCheck; all: ColCheck[]; dem: ColDemand[] };
 
-export function colDemandOf(combo: string, mf: Extract<Run["res"], { ok: true }>["members"][string]): ColDemand {
+export function colDemandOf(combo: string, mf: Extract<Run["res"], { ok: true }>["members"][string], second = false): ColDemand {
   const d = demandOf(combo, mf);
-  return { combo, Pu: d.Nc, Pt: d.Nt, Nmax: mf.diagram.max.N[1], Ma: d.Ma, Mb: d.Mb, Mmax: d.M, V: d.V, transverse: d.transverse };
+  return { combo, Pu: d.Nc, Pt: d.Nt, Nmax: mf.diagram.max.N[1], Ma: d.Ma, Mb: d.Mb, Mmax: d.M, V: d.V, transverse: d.transverse, ...(second ? { second } : {}) };
 }
 
-export function colChecks(m: UModel, runs: Run[]): ColDesign[] | null {
+/** second: the runs are second order (SA-11), so the column check leaves out the sway warning. */
+export function colChecks(m: UModel, runs: Run[], second = false): ColDesign[] | null {
   const ok = runs.filter((r) => r.combo.method === "LRFD" && r.res.ok);
   if (!ok.length || ok.length !== runs.filter((r) => r.combo.method === "LRFD").length) return null;
   const out: ColDesign[] = [];
@@ -77,7 +78,7 @@ export function colChecks(m: UModel, runs: Run[]): ColDesign[] | null {
     const sec = rcOf(b.sec);
     if (!sec || rcRole(m, b.id) !== "column") continue;
     const len = lengthsOf(m, b.id)!, k = b.kx ?? 1, kLu = k * len.L;
-    const dem = ok.map((r) => colDemandOf(r.combo.name, (r.res as Extract<typeof r.res, { ok: true }>).members[b.id]));
+    const dem = ok.map((r) => colDemandOf(r.combo.name, (r.res as Extract<typeof r.res, { ok: true }>).members[b.id], second));
     const given = b.col ?? {}, bars = designColumn(sec, given, dem, kLu);
     const all = dem.map((d) => checkColumn(sec, bars, d, kLu)), best = all.reduce((a, c) => (c.ratio > a.ratio ? c : a));
     out.push({ id: b.id, sec, given, bars, kLu, k, best, all, dem });
