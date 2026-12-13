@@ -2,4 +2,5 @@
 export * from "./types";
 export { analyse, localK, transform, type AnalyseOpts } from "./frame";
 export { cholSolve } from "./linalg";
+export { stationAt, diagram, equivalentLoads, condense, shape, toLocal } from "./member";
 export { SA_CASES, pick, type SaCase, type SaExpect } from "./cases";

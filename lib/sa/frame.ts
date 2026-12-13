@@ -1,8 +1,10 @@
-// 2D frame analysis by the direct stiffness method (SA-01). Pure TypeScript, no DOM, no dependencies.
-// Each node has 3 degrees of freedom (ux, uy, rz); members are Euler-Bernoulli beam-columns, rigidly connected.
+// 2D frame analysis by the direct stiffness method (SA-01, member loads and releases SA-02).
+// Pure TypeScript, no DOM, no dependencies. Each node has 3 degrees of freedom (ux, uy, rz); members are
+// Euler-Bernoulli beam-columns, rigidly connected unless an end is released (moment hinge).
 // Units: N, mm, N·mm, MPa. X right, Y up, rotations and moments counterclockwise positive.
 import { cholSolve } from "./linalg";
-import type { Fix, Mat, MemberForces, MemberStep, NodeDisp, NodeReaction, SaModel, SaResult, Vec3 } from "./types";
+import { condense, diagram, equivalentLoads, releasedRotations, toLocal } from "./member";
+import type { Fix, LocalLoad, Mat, MemberForces, MemberStep, NodeDisp, NodeReaction, SaModel, SaResult, Vec3 } from "./types";
 
 const DIR = ["X (ux)", "Y (uy)", "rotation (rz)"] as const;
 
@@ -59,21 +61,37 @@ export function analyse(model: SaModel, opts: AnalyseOpts = {}): SaResult {
   }
   for (const s of supports) if (!idx.has(s.node)) return bad(`A support is placed on node ${s.node}, which does not exist.`);
   for (const l of loads) if (!idx.has(l.node)) return bad(`A load is placed on node ${l.node}, which does not exist.`);
+  const memberLoads = model.memberLoads ?? [];
+  for (const ml of memberLoads) if (!seenM.has(ml.member)) return bad(`A load is placed on member ${ml.member}, which does not exist.`);
 
   const n = nodes.length, dof = 3 * n;
   const K = Array.from({ length: dof }, () => new Float64Array(dof));
+  const F = new Float64Array(dof);
   const steps: MemberStep[] = [];
-  const geo = new Map<string, { L: number; c: number; s: number; k: Mat; T: Mat; dofs: number[] }>();
+  type Geo = { L: number; c: number; s: number; k0: Mat; p0: number[]; k: Mat; p: number[]; T: Mat; dofs: number[]; R: number[]; loads: LocalLoad[]; EI: number };
+  const geo = new Map<string, Geo>();
   for (const m of members) {
     const A = nodes[idx.get(m.a)!], B = nodes[idx.get(m.b)!];
     const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy);
     if (!(L > 1e-9)) return bad(`Member ${m.id} has zero length: nodes ${m.a} and ${m.b} are at the same point.`);
-    const c = dx / L, s = dy / L, k = localK(m.E, m.A, m.I, L), T = transform(c, s), kg = globalK(k, T);
+    const c = dx / L, s = dy / L, k0 = localK(m.E, m.A, m.I, L), T = transform(c, s);
+    const loadsHere: LocalLoad[] = [];
+    for (const ml of memberLoads) {
+      if (ml.member !== m.id) continue;
+      const ll = toLocal(ml, L, c, s);
+      if (typeof ll === "string") return bad(ll);
+      loadsHere.push(ll);
+    }
+    const p0 = equivalentLoads(loadsHere, L);
+    const R = [...(m.releaseA ? [2] : []), ...(m.releaseB ? [5] : [])];
+    const { k, p } = condense(k0, p0, R);
+    const kg = globalK(k, T);
+    const pg = T[0].map((_, i) => T.reduce((acc, row, r) => acc + row[i] * p[r], 0)); // Tᵀ p
     const ia = 3 * idx.get(m.a)!, ib = 3 * idx.get(m.b)!;
     const dofs = [ia, ia + 1, ia + 2, ib, ib + 1, ib + 2];
-    for (let p = 0; p < 6; p++) for (let q = 0; q < 6; q++) K[dofs[p]][dofs[q]] += kg[p][q];
-    geo.set(m.id, { L, c, s, k, T, dofs });
-    if (opts.steps) steps.push({ id: m.id, L, c, s, k, T, kg, dofs });
+    for (let i = 0; i < 6; i++) { F[dofs[i]] += pg[i]; for (let j = 0; j < 6; j++) K[dofs[i]][dofs[j]] += kg[i][j]; }
+    geo.set(m.id, { L, c, s, k0, p0, k, p, T, dofs, R, loads: loadsHere, EI: m.E * m.I });
+    if (opts.steps) steps.push({ id: m.id, L, c, s, k, T, kg, dofs, fef: p.map((v) => -v), released: R });
   }
 
   // Supports: true = fixed (dof removed), number = elastic spring on the diagonal (dof stays free).
@@ -86,10 +104,24 @@ export function analyse(model: SaModel, opts: AnalyseOpts = {}): SaResult {
       else { const k = springOf(f); if (k !== null) springs.set(base + j, (springs.get(base + j) ?? 0) + k); }
     });
   }
+  // A node where every member is released has no rotational stiffness: restrain that rotation automatically
+  // (it does not affect anything), unless a moment is applied there, which nothing could resist.
+  let maxDiag = 0;
+  for (let d = 0; d < dof; d++) maxDiag = Math.max(maxDiag, Math.abs(K[d][d]));
+  const hinged: string[] = [];
+  const auto = new Set<number>();
+  for (let i = 0; i < n; i++) {
+    const d = 3 * i + 2;
+    if (fixedSet.has(d) || springs.has(d) || Math.abs(K[d][d]) > 1e-12 * maxDiag) continue;
+    if (loads.some((l) => l.node === nodes[i].id && (l.Mz ?? 0) !== 0))
+      return bad(`Node ${nodes[i].id} carries a moment, but every member there is pinned, so nothing can resist it.`);
+    if (!members.some((m) => m.a === nodes[i].id || m.b === nodes[i].id)) continue; // a loose node is reported as unstable below
+    auto.add(d); fixedSet.add(d); hinged.push(nodes[i].id);
+  }
+
   const Kfree = K.map((r) => Float64Array.from(r)); // K plus springs, used for the solve
   for (const [d, k] of springs) Kfree[d][d] += k;
 
-  const F = new Float64Array(dof);
   for (const l of loads) {
     const base = 3 * idx.get(l.node)!;
     F[base] += l.Fx ?? 0; F[base + 1] += l.Fy ?? 0; F[base + 2] += l.Mz ?? 0;
@@ -116,7 +148,7 @@ export function analyse(model: SaModel, opts: AnalyseOpts = {}): SaResult {
     const r = (reactions[id] ??= { Rx: 0, Ry: 0, Mz: 0 });
     if (d % 3 === 0) r.Rx += v; else if (d % 3 === 1) r.Ry += v; else r.Mz += v;
   };
-  for (const d of fixed) { let s = -F[d]; for (let j = 0; j < dof; j++) s += K[d][j] * u[j]; touch(d, s); }
+  for (const d of fixed) { if (auto.has(d)) continue; let s = -F[d]; for (let j = 0; j < dof; j++) s += K[d][j] * u[j]; touch(d, s); }
   for (const [d, k] of springs) touch(d, -k * u[d]);
 
   const disp: Record<string, NodeDisp> = {};
@@ -126,9 +158,10 @@ export function analyse(model: SaModel, opts: AnalyseOpts = {}): SaResult {
   for (const m of members) {
     const g = geo.get(m.id)!;
     const ue = g.dofs.map((d) => u[d]);
-    const ul = g.T.map((row) => row.reduce((s, v, j) => s + v * ue[j], 0));
-    const end = g.k.map((row) => row.reduce((s, v, j) => s + v * ul[j], 0));
-    memberOut[m.id] = { end, N: end[3], L: g.L };
+    const ul = g.T.map((row) => row.reduce((acc, v, j) => acc + v * ue[j], 0));
+    const end = g.k.map((row, i) => row.reduce((acc, v, j) => acc + v * ul[j], 0) - g.p[i]); // k d − p (on the member)
+    const dl = releasedRotations(g.k0, g.p0, ul, g.R);
+    memberOut[m.id] = { end, N: end[3], L: g.L, dl, loads: g.loads, diagram: diagram(end, g.loads, g.L, g.EI, dl) };
   }
 
   // Global equilibrium check: Σ applied + Σ reactions = 0 (forces, and moments about the origin).
@@ -138,6 +171,18 @@ export function analyse(model: SaModel, opts: AnalyseOpts = {}): SaResult {
   };
   for (const l of loads) { const nd = nodes[idx.get(l.node)!]; addForce(nd.x, nd.y, l.Fx ?? 0, l.Fy ?? 0, l.Mz ?? 0); }
   for (const [id, r] of Object.entries(reactions)) { const nd = nodes[idx.get(id)!]; addForce(nd.x, nd.y, r.Rx, r.Ry, r.Mz); }
+  for (const m of members) {
+    // Resultant of each member load: force and its line of action, back in global axes.
+    const g = geo.get(m.id)!, A = nodes[idx.get(m.a)!];
+    for (const ld of g.loads) {
+      const len = ld.e - ld.s, ky = ld.point ? 0 : (ld.qy2 - ld.qy1) / len;
+      const fx = ld.point ? ld.qx1 : ((ld.qx1 + ld.qx2) / 2) * len, fy = ld.point ? ld.qy1 : ((ld.qy1 + ld.qy2) / 2) * len;
+      // Moment of the transverse load about end a: ∫ qy ξ dξ (axial load acts along the member line).
+      const Sy = ld.point ? ld.qy1 * ld.s
+        : (ld.qy1 * (ld.e ** 2 - ld.s ** 2)) / 2 + ky * ((ld.e ** 3 - ld.s ** 3) / 3 - (ld.s * (ld.e ** 2 - ld.s ** 2)) / 2);
+      addForce(A.x, A.y, g.c * fx - g.s * fy, g.s * fx + g.c * fy, Sy);
+    }
+  }
 
-  return { ok: true, dof, free, fixed, disp, reactions, members: memberOut, residual, ...(opts.steps ? { steps } : {}) };
+  return { ok: true, dof, free, fixed, disp, reactions, members: memberOut, hinged, residual, ...(opts.steps ? { steps } : {}) };
 }
