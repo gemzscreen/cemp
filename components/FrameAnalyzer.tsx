@@ -3,6 +3,11 @@
 // displacements and N/V/M diagrams. The engine (lib/sa) runs in the browser on every change.
 import { useEffect, useMemo, useState } from "react";
 import { analyse, type SaOk, type SaResult } from "@/lib/sa";
+import SaSteps from "@/components/SaSteps";
+import OfflineButton from "@/components/OfflineButton";
+import {
+  cloudDelete, cloudList, cloudSave, deviceDelete, deviceList, deviceSave, draftLoad, draftSave, fromFile, toFile, type SavedModel,
+} from "@/lib/sa/store";
 import {
   DEFAULT_SECTION, DIR_LABEL, EXAMPLES, SUPPORT_LABEL, example, nextMemberId, nextNodeId, removeNode, renameNode, toEngine,
   type LoadDir, type SupportKind, type UMLoad, type UModel,
@@ -38,12 +43,75 @@ function Arrow({ x1, y1, x2, y2, cls }: { x1: number; y1: number; x2: number; y2
   );
 }
 
-export default function FrameAnalyzer({ start = "portal-sway", startView = "M" }: { start?: string; startView?: View } = {}) {
+export default function FrameAnalyzer({ start = "portal-sway", startView = "M", restore = true }: { start?: string; startView?: View; restore?: boolean } = {}) {
   const [model, setModel] = useState<UModel>(() => example(start));
   const [exId, setExId] = useState(start);
   const [view, setView] = useState<View>(startView);
   const [tab, setTab] = useState<Tab>("nodes");
   const [sel, setSel] = useState<Sel>(null);
+  const [name, setName] = useState("");
+  const [current, setCurrent] = useState<{ id: string; name: string; where: "device" | "account" } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [openList, setOpenList] = useState<SavedModel[] | null>(null);
+  const [cloudNote, setCloudNote] = useState<string | null>(null);
+  const [showSteps, setShowSteps] = useState(false);
+  const [ready, setReady] = useState(!restore);
+
+  // Bring back the last model from this device (after mount, so the server render and the first client render match).
+  useEffect(() => {
+    if (!restore) return;
+    const d = draftLoad();
+    if (d) { setModel(d.model); setName(d.name); setExId(""); }
+    setReady(true);
+  }, [restore]);
+  // Keep the model as a draft on this device so a reload or going offline never loses it.
+  useEffect(() => {
+    if (!ready || !restore) return;
+    const t = setTimeout(() => draftSave(name, model), 400);
+    return () => clearTimeout(t);
+  }, [model, name, ready, restore]);
+
+  const save = async () => {
+    const nm = name.trim() || "Untitled frame";
+    setName(nm);
+    const sameRecord = current && current.name === nm ? current : null;
+    const res = await cloudSave(nm, model, sameRecord?.where === "account" ? sameRecord.id : undefined);
+    if (res.ok) { setCurrent({ id: res.data.id, name: nm, where: "account" }); setMsg(`Saved "${nm}" to your account.`); return; }
+    const rec = deviceSave(nm, model, sameRecord?.where === "device" ? sameRecord.id : undefined);
+    setCurrent({ id: rec.id, name: nm, where: "device" });
+    setMsg(`Saved "${nm}" on this device. ${res.reason}`);
+  };
+  const showOpen = async () => {
+    if (openList) { setOpenList(null); return; }
+    const dev = deviceList();
+    setOpenList(dev); setCloudNote("Checking your account…");
+    const c = await cloudList();
+    if (c.ok) { setOpenList([...c.data, ...dev]); setCloudNote(null); } else setCloudNote(c.reason);
+  };
+  const openModel = (m: SavedModel) => {
+    setModel(m.model); setName(m.name); setCurrent({ id: m.id, name: m.name, where: m.where }); setExId(""); setSel(null); setOpenList(null);
+    setMsg(`Opened "${m.name}".`);
+  };
+  const removeSaved = async (m: SavedModel) => {
+    if (!window.confirm(`Delete "${m.name}" from ${m.where === "account" ? "your account" : "this device"}? This can't be undone.`)) return;
+    if (m.where === "device") deviceDelete(m.id);
+    else { const r = await cloudDelete(m.id); if (!r.ok) { setMsg(r.reason); return; } }
+    setOpenList((l) => l?.filter((x) => !(x.id === m.id && x.where === m.where)) ?? null);
+    if (current?.id === m.id) setCurrent(null);
+  };
+  const download = () => {
+    const nm = name.trim() || "frame";
+    const url = URL.createObjectURL(toFile(nm, model));
+    const a = document.createElement("a");
+    a.href = url; a.download = `${nm.replace(/[^\w\- ]+/g, "").trim() || "frame"}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const upload = async (f: File | undefined) => {
+    if (!f) return;
+    const r = await fromFile(f);
+    if (!r) { setMsg("That file isn't a CEMP frame model."); return; }
+    setModel(r.model); setName(r.name); setCurrent(null); setExId(""); setSel(null); setMsg(`Opened "${r.name}" from the file. Save to keep it here.`);
+  };
 
   const result: SaResult = useMemo(() => analyse(toEngine(model)), [model]);
   const ok: SaOk | null = result.ok ? result : null;
@@ -87,8 +155,8 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M" }
       : { key: newKey("W"), member: id, kind, dir: "gY", P: -10, at: 0 };
     return { ...m, mloads: [...m.mloads, l] };
   });
-  const loadExample = (id: string) => { setExId(id); setModel(example(id)); setSel(null); };
-  const clearAll = () => { setExId(""); setModel({ nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 6, y: 0 }], members: [{ id: "AB", a: "A", b: "B", ...DEFAULT_SECTION, ra: false, rb: false }], supports: [{ node: "A", kind: "pin" }, { node: "B", kind: "rollerY" }], loads: [], mloads: [] }); setView("model"); };
+  const loadExample = (id: string) => { setExId(id); setModel(example(id)); setSel(null); setName(""); setCurrent(null); };
+  const clearAll = () => { setExId(""); setModel({ nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 6, y: 0 }], members: [{ id: "AB", a: "A", b: "B", ...DEFAULT_SECTION, ra: false, rb: false }], supports: [{ node: "A", kind: "pin" }, { node: "B", kind: "rollerY" }], loads: [], mloads: [] }); setView("model"); setName(""); setCurrent(null); };
 
   // ---- drawing helpers ----
   const memberGeom = (id: string) => {
@@ -288,7 +356,39 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M" }
         <div className="tb-hint">{result.ok ? viewNote + zeroNote : <span className="sa-err">{result.reason}</span>}</div>
       </div>
 
+      <div className="sa-file panel">
+        <label className="sa-name">Model name<input value={name} maxLength={120} placeholder="Untitled frame" onChange={(e) => setName(e.target.value)} /></label>
+        <div className="tb-btns">
+          <button type="button" className="chip on" onClick={save}>Save</button>
+          <button type="button" className={`chip${openList ? " on" : ""}`} onClick={showOpen}>Open…</button>
+          <button type="button" className="chip" onClick={download}>Download .json</button>
+          <label className="chip sa-upload">Open a file<input type="file" accept="application/json,.json" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} /></label>
+        </div>
+        {msg && <p className="fine sa-msg">{msg}</p>}
+        {openList && (
+          <div className="sa-open">
+            {cloudNote && <p className="fine">{cloudNote}</p>}
+            {openList.length === 0 ? <p className="fine">No saved models yet.</p> : (
+              <ul>{openList.map((m) => (
+                <li key={`${m.where}${m.id}`}>
+                  <button type="button" className="sa-open-btn" onClick={() => openModel(m)}><b>{m.name}</b>
+                    <small>{m.where === "account" ? "Account" : "This device"} · {m.model.nodes.length} nodes, {m.model.members.length} members · {new Date(m.updated).toLocaleString()}</small></button>
+                  <button type="button" className="sa-x" aria-label={`Delete ${m.name}`} onClick={() => removeSaved(m)}>×</button>
+                </li>))}</ul>)}
+          </div>
+        )}
+      </div>
+
       {ok && <Results ok={ok} model={model} unit={unit} sel={sel} setSel={setSel} />}
+
+      {ok && (
+        <section className="sa-steps-wrap panel">
+          <button type="button" className={`chip${showSteps ? " on" : ""}`} onClick={() => setShowSteps((v) => !v)} aria-expanded={showSteps}>
+            {showSteps ? "Hide the working" : "Show the working, step by step"}
+          </button>
+          {showSteps && <SaSteps model={toEngine(model)} nodeIds={model.nodes.map((n) => n.id)} />}
+        </section>
+      )}
 
       <section className="sa-edit panel">
         <div className="sa-edit-head">
@@ -398,7 +498,8 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M" }
         )}
       </section>
 
-      <p className="fine">Linear elastic, first order, small deflections; shear deformation ignored. Check results by hand or another program before relying on them for design. Saving, offline use and step-by-step working come in the next release.</p>
+      <p className="fine">Linear elastic, first order, small deflections; shear deformation ignored. Check results by hand or another program before relying on them for design.</p>
+      <OfflineButton urls={["/analysis"]} label="Save this page for offline use" />
     </div>
   );
 }

@@ -1042,3 +1042,22 @@ html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
   .sa-canvas svg { max-height: 52vh; }
   .sa-num { width: 4.5rem; }
 }
+/* SA-04 (v2.17.0): saving and the step-by-step working */
+.sa-file { margin: .8rem 0; display: grid; gap: .5rem; }
+.sa-name { display: flex; flex-direction: column; font-size: .75rem; color: var(--muted); gap: .2rem; max-width: 24rem; }
+.sa-name input { font-size: .95rem; padding: .35rem .5rem; }
+.sa-upload { position: relative; overflow: hidden; cursor: pointer; }
+.sa-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.sa-msg { margin-top: 0; }
+.sa-open ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.sa-open li { display: flex; align-items: center; gap: .3rem; border-bottom: 1px solid var(--line); }
+.sa-open-btn { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; background: none; border: 0; padding: .45rem .2rem; text-align: left; cursor: pointer; color: inherit; }
+.sa-open-btn small { color: var(--muted); font-size: .75rem; }
+.sa-steps-wrap { margin: 1rem 0; }
+.sa-steps { margin-top: .6rem; font-size: .9rem; }
+.sa-steps p { margin: .4rem 0; }
+.sa-tex { overflow-x: auto; -webkit-overflow-scrolling: touch; padding: .2rem 0; }
+.sa-tex-raw { font-size: .75rem; white-space: pre-wrap; word-break: break-all; }
+.sa-step { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; margin: .4rem 0; }
+.sa-step summary { cursor: pointer; font-size: .88rem; }
+.sa-muted { color: var(--muted); }

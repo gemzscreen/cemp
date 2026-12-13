@@ -1,0 +1,117 @@
+// v2.17.0 (SA-04): saving Structural Analysis models.
+// - This device: localStorage (works offline; the last model is kept as a draft so a reload never loses work).
+// - Account: table public.sa_models (migration 20261213120000_v2_17_0_sa_models.sql). Until that migration is applied,
+//   cloud calls report "not set up" and the page keeps working with device saves only.
+// - File: .json download/upload, the portable copy.
+import { createClient } from "@/lib/supabase/client";
+import type { UModel } from "./ui";
+
+export const FORMAT = "cemp-sa/1";
+export type SavedModel = { id: string; name: string; model: UModel; updated: string; where: "device" | "account" };
+const LS_LIST = "cemp.sa.models", LS_DRAFT = "cemp.sa.draft";
+
+const ls = () => (typeof window !== "undefined" ? window.localStorage : null);
+
+/** A model read from storage or a file: check the shape so a bad file can't crash the page. */
+export function parseModel(x: unknown): UModel | null {
+  const m = (x && typeof x === "object" && "format" in (x as object) ? (x as { model: unknown }).model : x) as UModel;
+  if (!m || typeof m !== "object") return null;
+  const arr = (a: unknown) => Array.isArray(a);
+  if (!arr(m.nodes) || !arr(m.members) || !arr(m.supports) || !arr(m.loads) || !arr(m.mloads)) return null;
+  const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  const str = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 24;
+  if (!m.nodes.every((n) => str(n.id) && num(n.x) && num(n.y))) return null;
+  if (!m.members.every((b) => str(b.id) && str(b.a) && str(b.b) && num(b.E) && num(b.A) && num(b.I))) return null;
+  if (!m.supports.every((s) => str(s.node) && ["fixed", "pin", "rollerY", "rollerX"].includes(s.kind))) return null;
+  if (!m.loads.every((l) => str(l.node) && num(l.Fx) && num(l.Fy) && num(l.Mz))) return null;
+  if (!m.mloads.every((l) => str(l.member) && (l.kind === "dist" ? num(l.w1) && num(l.w2) && num(l.from) : l.kind === "point" && num(l.P) && num(l.at)))) return null;
+  if (m.nodes.length > 400 || m.members.length > 800) return null;
+  return {
+    nodes: m.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y })),
+    members: m.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I, ra: !!b.ra, rb: !!b.rb })),
+    supports: m.supports.map((s) => ({ node: s.node, kind: s.kind })),
+    loads: m.loads.map((l, i) => ({ key: typeof l.key === "string" ? l.key : `L${i + 1}`, node: l.node, Fx: l.Fx, Fy: l.Fy, Mz: l.Mz })),
+    mloads: m.mloads.map((l, i) => {
+      const key = typeof l.key === "string" ? l.key : `W${i + 1}`;
+      const dir = ["gY", "gX", "ly", "lx"].includes(l.dir) ? l.dir : "gY";
+      return l.kind === "dist"
+        ? { key, member: l.member, kind: "dist" as const, dir, w1: l.w1, w2: l.w2, from: l.from, to: typeof l.to === "number" ? l.to : null }
+        : { key, member: l.member, kind: "point" as const, dir, P: l.P, at: l.at };
+    }),
+  };
+}
+
+// ---------- this device ----------
+export function deviceList(): SavedModel[] {
+  try {
+    const raw = JSON.parse(ls()?.getItem(LS_LIST) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((r) => {
+      const model = parseModel(r?.model);
+      return model && typeof r.name === "string" ? [{ id: String(r.id), name: r.name, model, updated: String(r.updated), where: "device" as const }] : [];
+    });
+  } catch { return []; }
+}
+export function deviceSave(name: string, model: UModel, id?: string): SavedModel {
+  const list = deviceList().filter((m) => m.id !== id && m.name !== name);
+  const rec: SavedModel = { id: id ?? `d${Date.now().toString(36)}`, name, model, updated: new Date().toISOString(), where: "device" };
+  ls()?.setItem(LS_LIST, JSON.stringify([rec, ...list].slice(0, 50)));
+  return rec;
+}
+export function deviceDelete(id: string) {
+  ls()?.setItem(LS_LIST, JSON.stringify(deviceList().filter((m) => m.id !== id)));
+}
+export function draftLoad(): { name: string; model: UModel } | null {
+  try {
+    const r = JSON.parse(ls()?.getItem(LS_DRAFT) ?? "null");
+    const model = parseModel(r?.model);
+    return model ? { name: typeof r.name === "string" ? r.name : "", model } : null;
+  } catch { return null; }
+}
+export function draftSave(name: string, model: UModel) {
+  try { ls()?.setItem(LS_DRAFT, JSON.stringify({ name, model })); } catch { /* storage full or blocked: ignore */ }
+}
+
+// ---------- account (Supabase) ----------
+export type CloudResult<T> = { ok: true; data: T } | { ok: false; reason: string; notSetUp?: boolean };
+const notSetUp = (e: { code?: string; message?: string }) =>
+  e.code === "42P01" || e.code === "PGRST205" || /sa_models/.test(e.message ?? "") && /(does not exist|schema cache)/.test(e.message ?? "");
+const fail = (e: { code?: string; message?: string }): { ok: false; reason: string; notSetUp?: boolean } =>
+  notSetUp(e) ? { ok: false, notSetUp: true, reason: "Saving to your account isn't set up yet. Models are saved on this device." }
+    : { ok: false, reason: typeof navigator !== "undefined" && !navigator.onLine ? "You're offline. Saved on this device instead." : e.message ?? "Couldn't reach the server." };
+
+export async function cloudList(): Promise<CloudResult<SavedModel[]>> {
+  try {
+    const { data, error } = await createClient().from("sa_models").select("id,name,model,updated_at").order("updated_at", { ascending: false }).limit(100);
+    if (error) return fail(error);
+    return { ok: true, data: (data ?? []).flatMap((r) => { const model = parseModel(r.model); return model ? [{ id: r.id as string, name: r.name as string, model, updated: r.updated_at as string, where: "account" as const }] : []; }) };
+  } catch (e) { return fail({ message: (e as Error).message }); }
+}
+export async function cloudSave(name: string, model: UModel, id?: string): Promise<CloudResult<SavedModel>> {
+  try {
+    const sb = createClient();
+    const q = id ? sb.from("sa_models").update({ name, model }).eq("id", id) : sb.from("sa_models").insert({ name, model });
+    const { data, error } = await q.select("id,updated_at").single();
+    if (error) return fail(error);
+    return { ok: true, data: { id: data.id as string, name, model, updated: data.updated_at as string, where: "account" } };
+  } catch (e) { return fail({ message: (e as Error).message }); }
+}
+export async function cloudDelete(id: string): Promise<CloudResult<null>> {
+  try {
+    const { error } = await createClient().from("sa_models").delete().eq("id", id);
+    return error ? fail(error) : { ok: true, data: null };
+  } catch (e) { return fail({ message: (e as Error).message }); }
+}
+
+// ---------- file ----------
+export function toFile(name: string, model: UModel): Blob {
+  return new Blob([JSON.stringify({ format: FORMAT, name, saved: new Date().toISOString(), model }, null, 1)], { type: "application/json" });
+}
+export async function fromFile(f: File): Promise<{ name: string; model: UModel } | null> {
+  if (f.size > 2_000_000) return null;
+  try {
+    const j = JSON.parse(await f.text());
+    const model = parseModel(j);
+    return model ? { name: typeof j?.name === "string" ? j.name.slice(0, 120) : f.name.replace(/\.json$/i, ""), model } : null;
+  } catch { return null; }
+}
