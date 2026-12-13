@@ -110,6 +110,12 @@ export default async function Dashboard() {
           <span className="blurb">Truss Builder, Critical Path Rush and Beam Optimizer: real code checks, CPM and crashing, ₱ budgets and stars. Plays offline.</span>
           <span className="meta"><span>{GAMES.filter((g) => g.live).length} live · ★ {stars} / {(LEVELS.length + CPM_LEVELS.length + BEAM_LEVELS.length + QTY_LEVELS.length + SCENES.length + PIPE_LEVELS.length) * 3}</span>{gamesOpen > 0 && <span className="nlab">{gamesOpen} in progress</span>}</span>
         </Link>
+        <Link href="/analysis" className="tile dark">
+          <span className="icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20V6h16v14" /><path d="M2 20h4M18 20h4" /><path d="M4 6c3 4 13 4 16 0" strokeDasharray="2 2" /></svg></span>
+          <span className="name">Structural Analysis</span>
+          <span className="blurb">2D frames, beams and trusses: reactions, deflections and N, V, M diagrams that update as you edit.</span>
+          <span className="meta"><span>Stiffness method · kN, m</span></span>
+        </Link>
         <Link href="/estimate/projects" className="tile dark">
           {noQuote > 0 && <span className="nbadge" title={`${noQuote} project(s) without an issued quotation`}>{noQuote}</span>}
           <span className="icon"><NavIcon name="projects" size={22} /></span>

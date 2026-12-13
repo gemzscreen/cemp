@@ -28,6 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               ))}
               <span className="menu-sep" />
               <Link href="/estimate/projects"><span className="ico"><NavIcon name="projects" size={16} /></span><span><strong>Projects</strong><small>Saved estimates and their bills of materials</small></span></Link>
+              <Link href="/analysis"><span className="ico">⊓</span><span><strong>Structural Analysis</strong><small>2D frames: reactions, deflections, N, V, M diagrams</small></span></Link>
               <Link href="/games"><span className="ico"><NavIcon name="games" size={16} /></span><span><strong>Games</strong><small>Truss Builder, Critical Path Rush, Beam Optimizer</small></span></Link>
               <a href="/scroll"><span className="ico"><NavIcon name="scroll" size={16} /></span><span><strong>darkwizscroll</strong><small>Learn by scrolling: site knowledge cards</small></span></a>
             </NavMenu>
