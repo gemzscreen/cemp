@@ -2,6 +2,14 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.15.0: Structural Analysis SA-02 - member loads, releases, internal forces (2026-12-13)
+- **Member loads** (`model.memberLoads`, `lib/sa/member.ts`): `dist` (linear from `w?1` at `from` to `w?2` at `to`, per mm of member length; default whole member, uniform) and `point` (`at` mm from end a), in `local` or `global` axes. Converted to equivalent nodal loads by 5-point Gauss on the Hermite shape functions (exact for linear loads); member end forces = k·d − p.
+- **Releases** (`releaseA`, `releaseB`): moment hinges by static condensation of k and p; the member's own end rotation is recovered in `dl`. A node where every member is pinned gets its rotation restrained automatically (listed in `result.hinged`); a moment applied there is refused as input.
+- **Along members** (`members[id].diagram`): N (tension +), V (= dM/dx), M (sagging +) at 97 stations plus both sides of point loads and the ends of distributed loads, exact from statics (`stationAt`); deflection v from end translations and ∫∫M/EI (trapezoid on 960 steps); min/max and where (moment peaks refined where V changes sign).
+- Equilibrium residual now includes member-load resultants.
+- Verified: `npx tsx scripts/sa-dump.ts | python3 scripts/sa-check.py`: 20 cases ALL PASS. New: fixed-fixed and propped cantilever UDL (wL²/12, 3wL/8, 9wL²/128 at 5L/8), two-span UDL (10wL/8, −wL²/8), two-bar truss from pin-ended members, pin-ended member on fixed supports (5wL⁴/384EI, wL³/24EI), point member load (Pab/L, max deflection), triangular load (wL²/9√3 at L/√3), sloping member under vertical load, partial UDL, three-pinned portal (thrust wL²/8h), moment at an all-pinned node refused. The numpy check is now built differently on purpose: 12 sub-elements per member, its own Gauss loads, and released ends as extra rotation DOFs.
+- No UI, route or migration in this release.
+
 ## v2.14.0: Structural Analysis SA-01 - 2D frame engine (2026-12-13)
 - **Engine** `lib/sa` (pure TS, no dependencies): `analyse(model, { steps })` for plane frames by the direct stiffness method, 3 DOF per node (ux, uy, rz), Euler-Bernoulli members (E, A, I). Units N, mm, N·mm, MPa; X right, Y up, counterclockwise positive.
 - Supports per DOF: `true` = fixed, a number = spring (N/mm or N·mm/rad). Loads: joint Fx, Fy, Mz. Solve by Cholesky (`lib/sa/linalg.ts`); a non-positive pivot is reported as a mechanism naming the node and direction.

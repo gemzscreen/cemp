@@ -130,6 +130,7 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 ## Structural Analysis (v2.14.0+)
 - Engine `lib/sa` (pure TS): `analyse(model, opts)` in `frame.ts`, types in `types.ts`, Cholesky in `linalg.ts`, validation cases in `cases.ts`. Units N, mm, N·mm, MPa; X right, Y up, CCW positive. Member end forces are local `[Na, Va, Ma, Nb, Vb, Mb]` acting on the member (stiffness convention: sagging = +Mb at the b end, −Ma at the a end); `N` is tension-positive.
 - Own code only: Stabileo (AGPL) is a reference for features and UX, never a source to copy. Decide on its engine before SA-11.
+- Member loads and releases (v2.15.0): `lib/sa/member.ts` (`toLocal`, `equivalentLoads`, `condense`, `releasedRotations`, `stationAt`, `diagram`). Internal-force convention for diagrams: N tension +, M sagging + (tension on the member's local −y face; for a member drawn left→right that is the bottom), V = dM/dx. Diagram stations include both sides of point loads; draw jumps from there.
 - Any engine change: run `npx tsx scripts/sa-dump.ts | python3 scripts/sa-check.py` (independent numpy solver + closed form within 0.1%, must print ALL PASS). Add a closed-form case to `SA_CASES` for every new feature.
 - Plan and version map: SA-01..SA-17 (v2.14.0 → v3.2.0) in the "CEMP Structural Analysis module: build plan" doc; step codes stay fixed, version numbers shift if other releases come between.
 
