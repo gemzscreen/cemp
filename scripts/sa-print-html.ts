@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import SaCalcSheet from "@/components/SaCalcSheet";
 import { analyse, type SaOk } from "@/lib/sa";
 import { combosFor, envelope, presentCases, solveCombos } from "@/lib/sa/combos";
-import { steelChecks } from "@/lib/sa/design";
+import { rcChecks, steelChecks } from "@/lib/sa/design";
 import { example, toEngine, type UModel } from "@/lib/sa/ui";
 
 const out = process.argv[2] ?? "/tmp/sa-print";
@@ -31,15 +31,16 @@ function big(): UModel {
   return { nodes, members, supports, loads: [{ key: "L1", node: "A1", Fx: 10, Fy: 0, Mz: 0, lc: "W" }, { key: "L2", node: "A2", Fx: 12, Fy: 0, Mz: 0, lc: "W" }], mloads, selfWeight: true };
 }
 
-const jobs: [string, UModel, "env" | "U2" | "all"][] = [["portal-envelope", example("portal-combos"), "env"], ["portal-lrfd2", example("portal-combos"), "U2"], ["beam-all", example("two-span-udl"), "all"], ["frame-4bay-envelope", big(), "env"]];
+const jobs: [string, UModel, "env" | "U2" | "all"][] = [["portal-envelope", example("portal-combos"), "env"], ["portal-lrfd2", example("portal-combos"), "U2"], ["beam-all", example("two-span-udl"), "all"], ["frame-4bay-envelope", big(), "env"], ["rc-two-storey-envelope", example("rc-two-storey"), "env"]];
 for (const [file, model, what] of jobs) {
   const cases = presentCases(model), combos = combosFor(model);
   const c2 = combos.find((c) => c.id === "U2");
   const ok = analyse(toEngine(model, what === "U2" ? c2?.f : undefined)) as SaOk;
   const env = what === "env" ? envelope(solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null;
   const sheet = renderToStaticMarkup(createElement(SaCalcSheet, {
-    name: file, date: "13 December 2026", version: "v2.21.0", model, ok, env, combos, cases, only: null,
+    name: file, date: "13 December 2026", version: "v2.22.0", model, ok, env, combos, cases, only: null,
     steel: file.startsWith("portal") ? steelChecks(model, solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null,
+    rc: file.startsWith("rc-") ? rcChecks(model, solveCombos(model, combos.filter((c) => c.method === "LRFD"))) : null,
     label: what === "env" ? "LRFD envelope" : what === "U2" ? "LRFD 2" : "All loads together, unfactored",
   }));
   writeFileSync(join(out, `${file}.html`), `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div class="sa sa-printing"><div class="sa-calc-wrap">${sheet}</div></div></body></html>`);

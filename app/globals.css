@@ -1124,3 +1124,6 @@ html[data-theme="dark"] .pp-row.bad { background: #3a1f22; }
 .sa-calc-steelm { break-inside: avoid; margin-top: 8px; }
 .sa-calc-steelm h3 { font-size: 10.5pt; margin: 6px 0 2px; }
 .sa-calc-steelm ol { margin: 0; padding-left: 18px; font-size: 9pt; line-height: 1.35; }
+/* v2.22.0 (SA-09): RC beam design */
+.sa-rc-bars { white-space: nowrap; }
+.sa-rc-bars select { font-size: 0.85em; padding: 2px 4px; }

@@ -2,6 +2,13 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v2.22.0: Structural Analysis SA-09 - RC beam design (2026-12-13)
+
+- New `lib/sa/rc.ts`: bending per face (422.2, 409.3.3, 409.6.1, singly reinforced, as the Beam Optimizer and STRUCTEST), shear with axial force (422.5.5.1, 422.5.6.1, 422.5.7.1, 409.6.3, 409.7.6.2.2), bar fit (425.2.1, 424.3.2), and bar design for what the user leaves blank. `rcChecks` in `lib/sa/design.ts` runs every RC member over the LRFD combinations.
+- New "RC beam design" panel (`components/SaRcChecks.tsx`); bars saved per member as `rc` in the model JSON (no schema change). Calculation sheet section for RC members. New example "Two-storey RC frame".
+- Validation: `scripts/sa-rc-check.ts` (768 sections × bars against STRUCTEST's two beam cards, all six Beam Optimizer levels with their opening and best designs, designed bars are the fewest that pass, two frames) and `scripts/sa-rc-check.py` (independent Python recalculation of 81 member-combination checks).
+- Not included: deflection (the frame analysis gives it with the gross section), compression bars, two layers, torsion, columns (SA-10).
+
 ## v2.21.0: Structural Analysis SA-08 - steel member checks (2026-12-13)
 
 - New `lib/sa/steel.ts` (section properties, tension D2, compression E3/E7 with slender elements, flexure F2/F3/F7/F8, shear G2/G5/G6, combined H1.1 with B1) and `lib/sa/design.ts` (checks every member over the LRFD combinations).
