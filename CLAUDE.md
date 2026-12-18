@@ -151,3 +151,9 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - Any engine change: run `npx tsx scripts/sa-dump.ts | python3 scripts/sa-check.py` (independent numpy solver + closed form within 0.1%, must print ALL PASS). Add a closed-form case to `SA_CASES` for every new feature.
 - Plan and version map: SA-01..SA-17 (v2.14.0 → v3.2.0) in the "CEMP Structural Analysis module: build plan" doc; step codes stay fixed, version numbers shift if other releases come between.
 
+
+## Government costing (v3.5.0)
+- `Costing.kind` (`private` | `govt`, default private) and `Costing.tools` (minor tools % of labour, added to equipment). Govt: VAT inside each item (`ItemCost.vatAmt`, `lump` = base + VAT, total = Σ lump); private: VAT once on the subtotal. `ItemCost.base` is the before-VAT lump sum.
+- DUPA view `components/DupaTable.tsx`; Excel DUPA sheet in `lib/quote-xlsx.ts` (Cost build-up columns J equip, K tools, L direct, M before VAT, N VAT, O amount).
+- Ceilings `MARKUP_CEILINGS` / `ceilingCheck` in `lib/costing.ts` are indicative (DPWH DO 29 s.2011): warn only, keep the verify note. Search for the current DPWH order before changing them.
+- Any change to `lib/costing.ts` or the workbook: `npx tsx scripts/costing-check.ts && python3 scripts/costing-check.py` must print ALL PASS.

@@ -4,11 +4,13 @@ import type { Issuer } from "@/lib/issuer";
 
 export default function QuoteDoc({ r, costing, q, iss, signer, project, calcTitles, dateLong, validUntil, rev, cur = "PHP" }: {
   r: Pick<ProjectCost, "subtotal" | "vat" | "total"> & { items: Pick<ProjectCost["items"][number], "id" | "no" | "label" | "calcKey" | "lump">[] };
-  costing: Pick<Costing, "vat">; q: QuoteInfo; iss: Issuer; signer: string; rev?: number;
+  costing: Pick<Costing, "vat"> & Partial<Pick<Costing, "kind">>; q: QuoteInfo; iss: Issuer; signer: string; rev?: number;
   project: { name: string; client: string | null; location: string | null };
   calcTitles: Record<string, string>; dateLong: string; validUntil: string | null; cur?: "PHP" | "BND";
 }) {
   const peso = (x: number) => money(x, cur), sym = cur === "BND" ? "B$" : "₱";
+  // v3.5.0 government mode: VAT sits inside each item amount (DUPA style), shown once below the total
+  const govt = costing.kind === "govt" && costing.vat > 0;
   const headName = iss.company || signer || "Your name or company";
   return (
     <article className="quote-doc">
@@ -41,19 +43,20 @@ export default function QuoteDoc({ r, costing, q, iss, signer, project, calcTitl
         {project.location && <div><span className="q-lbl">Location</span>{project.location}</div>}
       </section>
 
-      <p>We are pleased to submit our price for the works below{costing.vat > 0 ? ", inclusive of materials, labour, equipment, overhead and profit, with VAT shown separately" : ", inclusive of materials, labour, equipment, overhead and profit"}.</p>
+      <p>We are pleased to submit our price for the works below{govt ? `, inclusive of materials, labour, equipment, overhead, profit and ${costing.vat}% VAT` : costing.vat > 0 ? ", inclusive of materials, labour, equipment, overhead and profit, with VAT shown separately" : ", inclusive of materials, labour, equipment, overhead and profit"}.</p>
 
       <table className="q-items">
-        <thead><tr><th>Item</th><th>Description of work</th><th className="num">Qty</th><th>Unit</th><th className="num">Amount ({sym})</th></tr></thead>
+        <thead><tr><th>Item</th><th>Description of work</th><th className="num">Qty</th><th>Unit</th><th className="num">Amount ({sym}){govt ? ", VAT incl." : ""}</th></tr></thead>
         <tbody>
           {r.items.map((it) => (
             <tr key={it.id}><td>{it.no}</td><td>{it.label}{calcTitles[it.calcKey] && calcTitles[it.calcKey] !== it.label && <div className="fine">{calcTitles[it.calcKey]}</div>}</td><td className="num">1</td><td>lot</td><td className="num">{peso(it.lump).slice(sym.length)}</td></tr>
           ))}
         </tbody>
         <tfoot>
-          {costing.vat > 0 && <tr><td colSpan={4} className="num">Total before VAT</td><td className="num">{peso(r.subtotal)}</td></tr>}
-          {costing.vat > 0 && <tr><td colSpan={4} className="num">VAT {costing.vat}%</td><td className="num">{peso(r.vat)}</td></tr>}
-          <tr className="q-total"><td colSpan={4} className="num">TOTAL CONTRACT PRICE</td><td className="num">{peso(r.total)}</td></tr>
+          {!govt && costing.vat > 0 && <tr><td colSpan={4} className="num">Total before VAT</td><td className="num">{peso(r.subtotal)}</td></tr>}
+          {!govt && costing.vat > 0 && <tr><td colSpan={4} className="num">VAT {costing.vat}%</td><td className="num">{peso(r.vat)}</td></tr>}
+          <tr className="q-total"><td colSpan={4} className="num">TOTAL CONTRACT PRICE{govt ? " (VAT inclusive)" : ""}</td><td className="num">{peso(r.total)}</td></tr>
+          {govt && <tr className="q-vatin"><td colSpan={4} className="num">of which VAT {costing.vat}%</td><td className="num">{peso(r.vat)}</td></tr>}
         </tfoot>
       </table>
       <p className="q-words"><b>Amount in words:</b> {amountWords(r.total, cur)}{costing.vat > 0 ? " (VAT inclusive)" : ""}</p>
