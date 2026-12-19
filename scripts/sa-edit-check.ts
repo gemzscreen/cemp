@@ -1,6 +1,7 @@
 // v3.7.0 (SA-19): checks the canvas drawing edits in lib/sa/edit.ts. Run: npx tsx scripts/sa-edit-check.ts (must print ALL PASS)
 import { analyse, type SaOk } from "@/lib/sa";
-import { addMemberBetween, addNodeAt, fitCam, moveNode, nodeNear, redo, remember, removeSel, snap, undo, zoomAt, type Hist } from "@/lib/sa/edit";
+import { DEFAULT_LOAD, addMemberBetween, addMemberLoad, addNodeAt, addNodeLoad, along, fitCam, moveNode, nodeNear, redo, remember, removeSel, setSupport, snap, undo, zoomAt, type Hist } from "@/lib/sa/edit";
+import { combosFor, solveCombos } from "@/lib/sa/combos";
 import { example, toEngine, type UModel } from "@/lib/sa/ui";
 
 let fails = 0;
@@ -72,6 +73,48 @@ const after = remember(u1.h, u1.m);
 ok(after.future.length === 0, "a new edit after undo clears the redo list");
 let big: Hist = { past: [], future: [] }; for (let i = 0; i < 130; i++) big = remember(big, sec);
 ok(big.past.length === 100, "history keeps the last 100 steps");
+
+// ---- v3.8.0 (SA-20): supports and loads placed on the canvas ----
+{
+  const base = example("portal-combos");
+  const s1 = setSupport(base, "A", "pin");
+  ok(s1.supports.length === 2 && s1.supports.find((q) => q.node === "A")?.kind === "pin", "a support on a node that has one replaces it");
+  const s2 = setSupport(s1, "A", null);
+  ok(s2.supports.length === 1 && !s2.supports.some((q) => q.node === "A"), "Take off removes the support");
+  ok(setSupport(base, "Z", "fixed") === base, "a support on a missing node changes nothing");
+
+  // rebuild every load of the portal-combos example with the Load tool and compare all combinations
+  let m2: UModel = { ...base, loads: [], mloads: [] };
+  for (const l of base.loads) { const r = addNodeLoad(m2, l.node, { ...DEFAULT_LOAD, kind: "node", lc: l.lc ?? "D", Fx: l.Fx, Fy: l.Fy, Mz: l.Mz }); if (r.ok) m2 = r.m; else ok(false, r.reason); }
+  for (const l of base.mloads) {
+    const sp = l.kind === "point" ? { ...DEFAULT_LOAD, kind: "point" as const, lc: l.lc ?? "D", dir: l.dir, P: l.P } : { ...DEFAULT_LOAD, kind: "dist" as const, lc: l.lc ?? "D", dir: l.dir, w1: l.w1, w2: l.w2, partial: l.to != null || l.from > 0, from: l.from, to: l.to ?? 0 };
+    const r = addMemberLoad(m2, l.member, sp, l.kind === "point" ? l.at : 0); if (r.ok) m2 = r.m; else ok(false, r.reason);
+  }
+  const ca = solveCombos(base, combosFor(base)), cb = solveCombos(m2, combosFor(m2));
+  let w = 0;
+  ca.forEach((r, i) => { const A = r.res as SaOk, B = cb[i].res as SaOk; for (const k of Object.keys(A.reactions)) w = Math.max(w, Math.abs(A.reactions[k].Rx - B.reactions[k].Rx), Math.abs(A.reactions[k].Ry - B.reactions[k].Ry), Math.abs(A.reactions[k].Mz - B.reactions[k].Mz) / 1000); });
+  ok(ca.length === cb.length && ca.length > 0 && w < 1e-6, `portal-combos loads placed with the Load tool give the same reactions in all ${ca.length} combinations (worst ${w.toExponential(1)} N)`);
+
+  // partial distributed load and a point load where you tap
+  const ref = example("ss-partial-udl"), pl = ref.mloads[0];
+  if (pl.kind === "dist") {
+    const r = addMemberLoad({ ...ref, mloads: [] }, pl.member, { ...DEFAULT_LOAD, kind: "dist", dir: pl.dir, w1: pl.w1, w2: pl.w2, partial: true, from: pl.from, to: pl.to ?? 99 });
+    const A = analyse(toEngine(ref)) as SaOk, B = r.ok ? (analyse(toEngine(r.m)) as SaOk) : null;
+    ok(!!B && Object.keys(A.reactions).every((k) => Math.abs(A.reactions[k].Ry - B.reactions[k].Ry) < 1e-6), `partial UDL from ${pl.from} to ${pl.to ?? "end"} m gives the example's reactions`);
+  }
+  const L = 6;
+  const cut = addMemberLoad(base, "BC", { ...DEFAULT_LOAD, kind: "dist", partial: true, from: 4, to: 9 });
+  ok(cut.ok && (() => { const q = cut.m.mloads[cut.m.mloads.length - 1]; return q.kind === "dist" && q.from === 4 && q.to === null; })(), "a partial load running past the end is clipped to the member (to = end)");
+  const bad = addMemberLoad(base, "BC", { ...DEFAULT_LOAD, kind: "dist", partial: true, from: 5, to: 2 });
+  ok(!bad.ok, "a partial load that ends before it starts is refused");
+  ok(!addMemberLoad(base, "BC", { ...DEFAULT_LOAD, kind: "dist", w1: 0, w2: 0 }).ok && !addNodeLoad(base, "B", { ...DEFAULT_LOAD, kind: "node", Fx: 0, Fy: 0, Mz: 0 }).ok, "zero loads are refused");
+  const at = along(base, "BC", 2.2, 4.7);
+  ok(Math.abs(at - 2.2) < 1e-9 && along(base, "BC", -3, 4) === 0 && along(base, "BC", 9, 4) === L, `a tap on a member maps to the distance along it (2.2 m), kept between 0 and ${L} m`);
+  const pt = addMemberLoad(base, "BC", { ...DEFAULT_LOAD, kind: "point", lc: "L", P: -20 }, 99);
+  ok(pt.ok && (() => { const q = pt.m.mloads[pt.m.mloads.length - 1]; return q.kind === "point" && q.at === L && q.lc === "L"; })(), "a point load is kept on the member and takes the chosen case");
+  const nl = addNodeLoad(base, "C", { ...DEFAULT_LOAD, kind: "node", lc: "D", Fx: 0, Fy: -5, Mz: 0 });
+  ok(nl.ok && !("lc" in nl.m.loads[nl.m.loads.length - 1]) && new Set([...nl.m.loads, ...nl.m.mloads].map((l) => l.key)).size === nl.m.loads.length + nl.m.mloads.length, "case D is stored as the default and every load key is unique");
+}
 
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);

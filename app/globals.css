@@ -1265,3 +1265,16 @@ html[data-theme="dark"] .dupa tr.grand td { background: transparent; }
 .sa-ed-sup { fill: #e6ecf3; stroke: #0a1524; stroke-width: 1.6; }
 .sa-ed-rubber { stroke: #d9480f; stroke-width: 2; stroke-dasharray: 6 4; }
 .sa-ed-cur { fill: none; stroke: #d9480f; stroke-width: 1.6; }
+
+/* v3.8.0 (SA-20): Support and Load options bar, loads on the drawing canvas. */
+.sa-ed-opts { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; margin: 0 0 .5rem; padding: .4rem .6rem; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--card); font-size: .84rem; }
+.sa-ed-opts label { margin: 0; font-weight: 400; font-size: .84rem; }
+.sa-ed-opts select { font-size: .84rem; padding: .2rem .3rem; width: auto; }
+.sa-ed-opts .chip { cursor: pointer; }
+.sa-ed-tag { font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; color: #c92a2a; }
+.sa-ed-num { width: 4.5rem; padding: .2rem .35rem; }
+.sa-ed-load line { stroke: #c92a2a; stroke-width: 1.8; }
+.sa-ed-load path { fill: #c92a2a; }
+.sa-ed-load text, .sa-ed-lt { fill: #c92a2a; font-size: 11px; font-weight: 600; }
+.sa-ed-sup path { fill: #e6ecf3; stroke: #0a1524; stroke-width: 1.6; }
