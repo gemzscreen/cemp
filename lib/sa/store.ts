@@ -30,7 +30,13 @@ export function parseModel(x: unknown): UModel | null {
   if (!m.mloads.every((l) => str(l.member) && (l.kind === "dist" ? num(l.w1) && num(l.w2) && num(l.from) : l.kind === "point" && num(l.P) && num(l.at)))) return null;
   if (m.nodes.length > 400 || m.members.length > 800) return null;
   const lc = (v: unknown) => (LOAD_CASES.includes(v as LoadCase) && v !== "D" ? { lc: v as LoadCase } : {});
-  const d = m.design as { f1?: unknown; reverse?: unknown; wGrade?: unknown } | undefined;
+  const d = m.design as { f1?: unknown; reverse?: unknown; wGrade?: unknown; ev?: unknown; rho?: unknown; alt?: unknown; crackedE?: unknown } | undefined;
+  // v3.5.1: keep the seismic and ASD settings added in v3.3.0 (Ev, ρ, alternate ASD, cracked RC under E); they were dropped on save and reload.
+  const designOf = (o: NonNullable<typeof d>) => ({ f1: o.f1 === 1 ? (1 as const) : (0.5 as const), reverse: o.reverse !== false,
+    ...(o.wGrade === "A572-50" ? { wGrade: "A572-50" as const } : {}),
+    ...(num(o.ev) && (o.ev as number) >= 0 && (o.ev as number) <= 1 ? { ev: o.ev as number } : {}),
+    ...(num(o.rho) && (o.rho as number) >= 1 && (o.rho as number) <= 1.5 ? { rho: o.rho as number } : {}),
+    ...(o.alt === true ? { alt: true } : {}), ...(o.crackedE === false ? { crackedE: false } : {}) });
   const rcBars = (v: unknown) => {
     if (!v || typeof v !== "object") return {};
     const o = v as Record<string, unknown>, rc: RcBars = {};
@@ -54,7 +60,7 @@ export function parseModel(x: unknown): UModel | null {
   const pos = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max;
   return {
     ...(m.selfWeight === true ? { selfWeight: true } : {}),
-    ...(d && typeof d === "object" ? { design: { f1: d.f1 === 1 ? 1 : 0.5, reverse: d.reverse !== false, ...(d.wGrade === "A572-50" ? { wGrade: "A572-50" as const } : {}) } } : {}),
+    ...(d && typeof d === "object" ? { design: designOf(d) } : {}),
     nodes: m.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y })),
     members: m.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I, ra: !!b.ra, rb: !!b.rb,
       ...(num(b.g) && (b.g as number) >= 0 ? { g: b.g } : {}), ...(typeof b.sec === "string" && b.sec.length <= 40 ? { sec: b.sec } : {}),

@@ -119,6 +119,8 @@ pre.json { font-family: var(--mono); font-size: .78rem; background: #f6f4ee; pad
 label { display: block; font-size: .82rem; font-weight: 600; margin: .8rem 0 .3rem; }
 input { width: 100%; padding: .65rem .75rem; border: 1px solid #cbd2d9; border-radius: 7px; font: inherit; background: var(--card); }
 input:focus { outline: 2px solid var(--safe); border-color: var(--safe); }
+/* v3.5.1: tick boxes and radio buttons keep their own size (the rule above stretched them across the row). */
+input[type="checkbox"], input[type="radio"] { width: auto; padding: 0; flex: none; vertical-align: middle; }
 .btn { display: inline-block; width: 100%; margin-top: 1.1rem; padding: .7rem; border: 0; border-radius: 7px;
   background: var(--bar); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .btn:disabled { opacity: .6; cursor: default; }
@@ -497,6 +499,9 @@ img.avatar.pic { border: 2px solid rgba(255,255,255,.6); }
 .tb-sec select { font: inherit; font-size: 16px; padding: .45rem .5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); width: 100%; }
 .tb-btns { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .tb-btns .chip { background: var(--card); cursor: pointer; font: inherit; font-size: .85rem; padding: .4rem .75rem; }
+/* v3.5.1: the rule above hid the dark fill of a selected chip (white text on white); a label used as a chip drops the form-label margin. */
+.tb-btns .chip.on { background: var(--bar); color: #fff; border-color: var(--edge); }
+.tb-btns label.chip { margin: 0; font-weight: 400; display: inline-flex; align-items: center; }
 .tb-btns .chip:disabled { opacity: .45; cursor: default; }
 .tb-sep { width: 1px; height: 1.4rem; background: var(--line); margin: 0 .2rem; }
 .tb-canvas { position: relative; border: 1.5px solid var(--edge); border-radius: 12px; overflow: hidden; background: #eef3f8; box-shadow: 3px 3px 0 var(--edge); }
@@ -874,6 +879,7 @@ html[data-theme="dark"] body {
 }
 html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea { background: #111a28; color: var(--ink); border-color: var(--line); }
 html[data-theme="dark"] .btn.ghost, html[data-theme="dark"] .chip { background: var(--card); color: var(--ink); }
+html[data-theme="dark"] .chip.on { background: var(--bar); color: #fff; border-color: var(--gold); }
 html[data-theme="dark"] .btn:not(.ghost) { color: #1c2533; }
 html[data-theme="dark"] table th { color: var(--ink); }
 html[data-theme="dark"] .badge { filter: saturate(.9) brightness(.95); }

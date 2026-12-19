@@ -104,6 +104,7 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v3.4.0 | Structural Analysis steel fixes: Direct Analysis Method, HSS design wall 0.93t, slender tube flange Seff, Cb ≤ 3.0, NSCP clause numbers ✅ |
 | v3.4.1 | Structural Analysis RC column fixes: (EI)eff from βdns per combination, tie size check ✅ |
 | v3.5.0 | Government costing mode: Private / Government switch, DPWH DUPA per item (screen and Excel), 5% VAT inside items, minor tools, OCM / profit ceiling check ✅ |
+| v3.5.1 | Structural Analysis page fixes: tick boxes, Save button, file buttons; E combinations shown with cracked RC; design settings kept on save 🔄 |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |

@@ -23,4 +23,4 @@ export const TOP_MODULES = MODULES.filter((m) => !m.parent);
 export const childModules = (slug: string) => MODULES.filter((m) => m.parent === slug);
 export const moduleByKind = (kind: string) => MODULES.find((m) => m.kind === kind);
 
-export const APP_VERSION = "v3.5.0";
+export const APP_VERSION = "v3.5.1";
