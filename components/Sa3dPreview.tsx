@@ -3,38 +3,37 @@
 // editor comes later. Everything runs in the browser.
 // v3.1.0 (SA-16): the drawing is the rotating viewer (components/Sa3dViewer.tsx): pick a member there or in the
 // table to see its forces; colour members by a result.
+// v3.9.0 (SA-21): the built-in models moved into the 3D editor (components/Sa3dEditor.tsx); this file keeps the
+// results panel, Sa3dResults, which the editor shows under its tables.
 // v3.2.0 (SA-17): loads carry a load case; pick one case, an NSCP combination or all loads, and open the design part
 // for the combinations, the envelope and the steel checks about both axes (lib/sa/design3d.ts).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { analyse3, type Sa3MemberForces } from "@/lib/sa";
+import type { Sa3Model } from "@/lib/sa/frame3d";
 import { CASE_LABEL, comboText, LOAD_CASES } from "@/lib/sa/combos";
 import { accTorsion3, cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3 } from "@/lib/sa/design3d";
-import { EXAMPLES_3D } from "@/lib/sa/examples3d";
 import Sa3dViewer, { COLOUR_BY, type ColourBy } from "./Sa3dViewer";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
 const kN = (v: number) => v / 1000, kNm = (v: number) => v / 1e6;
 const big = (p: [number, number]) => (Math.abs(p[0]) > Math.abs(p[1]) ? p[0] : p[1]);
 
-export default function Sa3dPreview() {
-  const [key, setKey] = useState(EXAMPLES_3D[0].key), [open, setOpen] = useState(false);
+/** v3.9.0 (SA-21): the results part of the 3D panel (load picker, viewer, tables, design), for any 3D model: the
+ *  built-in previews and the 3D editor both use it. */
+export function Sa3dResults({ model }: { model: Sa3Model }) {
   const [sel, setSel] = useState<string | null>(null), [colourBy, setColourBy] = useState<ColourBy>("Mz"), [deflected, setDeflected] = useState(true);
   const [load, setLoad] = useState("all"), [design, setDesign] = useState(false), [tors, setTors] = useState<0 | 1 | -1>(0);
-  const ex0 = EXAMPLES_3D.find((e) => e.key === key)!;
-  const ex = useMemo(() => ({ ...ex0, model: tors ? accTorsion3(ex0.model, tors) : ex0.model }), [ex0, tors]);
+  const ex = useMemo(() => ({ model: tors ? accTorsion3(model, tors) : model }), [model, tors]);
   const has = useMemo(() => cases3(ex.model), [ex]), combos = useMemo(() => combos3(ex.model), [ex]);
   const res = useMemo(() => {
-    if (!open) return null;
     const c = combos.find((x) => x.id === load);
     return analyse3(c ? factor3(ex.model, c.f) : LOAD_CASES.includes(load as never) ? factor3(ex.model, { [load]: 1 }) : ex.model);
-  }, [ex, open, load, combos]);
+  }, [ex, load, combos]);
+  // an edit can remove the case or combination being shown: fall back to all loads
+  useEffect(() => { if (load !== "all" && !has.has(load as never) && !combos.some((c) => c.id === load)) setLoad("all"); }, [has, combos, load]);
   const top = res?.ok ? Object.entries(res.disp).map(([id, d]) => ({ id, d, t: Math.hypot(d.ux, d.uy, d.uz) })).sort((p, q) => q.t - p.t).slice(0, 8) : [];
   return (
-    <details className="panel sa-3d" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary className="sa-h3">3D frames (preview)</summary>
-      <p className="fine">The 3D engine: six movements at every node, bending about both axes, torsion and truss bars, solved with a banded matrix. Pick a built-in model; drawing and editing your own 3D models comes in a later version.</p>
-      <label className="fine">Model <select value={key} onChange={(e) => { setKey(e.target.value); setSel(null); setLoad("all"); setTors(0); }}>{EXAMPLES_3D.map((e) => <option key={e.key} value={e.key}>{e.name}</option>)}</select></label>
-      <p className="fine">{ex.note}</p>
+    <>
       <label className="fine">Loads <select value={load} onChange={(e) => setLoad(e.target.value)}>
         <option value="all">All loads at 1.0</option>
         <optgroup label="One load case">{LOAD_CASES.filter((k) => has.has(k)).map((k) => <option key={k} value={k}>{CASE_LABEL[k]}</option>)}</optgroup>
@@ -79,7 +78,7 @@ export default function Sa3dPreview() {
           </details>
         </>
       )}
-    </details>
+    </>
   );
 }
 
