@@ -2,6 +2,16 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.7.0: Structural Analysis, draw on the canvas, SA-19 (2026-12-19)
+
+- **Draw tools** in a new Draw group: Select (results drawing, tap to select, as before), Move, Node and Member. While Move, Node or Member is on, the drawing becomes an editing canvas with a grid (`components/SaEditCanvas.tsx`); Select or any Results button goes back to the results drawing.
+- **Node**: tap to place a node. **Member**: tap a node or a grid point for the start, then the end; a grid point with no node gets one. It keeps drawing from the last end, so a frame can be drawn as one chain; Esc stops. A pair that is already joined is refused with a message. New members copy the section of the last member in the model (the default section in an empty model).
+- **Move**: drag a node to move it (snapped; it can't land on another node), drag the background to pan, tap to select a node or member.
+- **Grid and zoom**: grid 0.1, 0.25, 0.5, 1, 2 or 5 m, snap on by default; points also snap to a node within 14 drawing units. Mouse wheel zooms about the cursor; − and + buttons and Fit. Status bar shows the snapped cursor position in m.
+- **Edit group**: Undo, Redo, Delete. Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) and the Delete key work when the cursor isn't in a text box. Every model change is undoable: canvas edits, table edits (typing in one cell is grouped when the keystrokes are under 0.7 s apart), examples, Open, Upload and New model. History keeps 100 steps on the page (not saved).
+- A tap is a pointer that moved less than 10 px, so a small drag doesn't place a node. The canvas box takes the touch (`touch-action: none` on the HTML box, not the SVG) and stays on paper in Night mode.
+- No engine, design or calculation change. Checks: new `scripts/sa-edit-check.ts` (20 checks: snapping, node reuse, refused members, section copy, delete and move rules, fit and zoom, undo/redo, and a portal drawn with the tools solves to the same reactions as the example). All SA checks, print check, check-content, audit and build pass. Render-checked with WeasyPrint; pointer and keyboard behaviour not tried in a real browser here.
+
 ## v3.6.0: Structural Analysis editor shell, SA-18 (2026-12-19)
 
 First step of the Stabileo-style editor (Stabileo used as a guide for layout only; no code taken from it).

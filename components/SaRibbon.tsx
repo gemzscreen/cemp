@@ -7,6 +7,11 @@ import type { ReactNode } from "react";
 const P: Record<string, ReactNode> = {
   panel: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /><path d="M5 8h2M5 11h2M5 14h2" /></>,
   new: <><path d="M6 3h8l4 4v14H6Z" /><path d="M14 3v4h4M12 11v6M9 14h6" /></>,
+  select: <><path d="M6 3.5 18 12l-5.2 1.2 3 6-2.3 1.1-3-6L6 18Z" /></>,
+  move: <><path d="M12 3v18M3 12h18" /><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></>,
+  undo: <><path d="M9 7 4.5 11.5 9 16" /><path d="M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-3" /></>,
+  redo: <><path d="m15 7 4.5 4.5L15 16" /><path d="M19.5 11.5H9a4.5 4.5 0 0 0 0 9h3" /></>,
+  del: <><path d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5M10 10v6.5M14 10v6.5" /></>,
   node: <><circle cx="12" cy="12" r="3.2" /><path d="M12 3v4M12 17v4M3 12h4M17 12h4" /></>,
   member: <><circle cx="5.5" cy="18.5" r="2" /><circle cx="18.5" cy="5.5" r="2" /><path d="M7 17 17 7" /></>,
   material: <><path d="M4 20h16" /><path d="M6 20V9l6-5 6 5v11" /><path d="M9.5 20v-6h5v6" /></>,
