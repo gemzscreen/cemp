@@ -884,7 +884,7 @@ html[data-theme="dark"] .btn:not(.ghost) { color: #1c2533; }
 html[data-theme="dark"] table th { color: var(--ink); }
 html[data-theme="dark"] .badge { filter: saturate(.9) brightness(.95); }
 /* Drawings, sketches, quotations and diagrams stay on paper: every colour inside them is tuned for a light ground. */
-html[data-theme="dark"] :is(.bo-elev, .bo-sec, .tb-canvas, .cpm-canvas, .dia, .diagram, .sketch, .quote-doc, .katex-display, svg.dg, .hz-scene, .pp-draw, .sa-canvas, .sa-pm, .sa-buckle) {
+html[data-theme="dark"] :is(.bo-elev, .bo-sec, .tb-canvas, .cpm-canvas, .dia, .diagram, .sketch, .quote-doc, .katex-display, svg.dg, .hz-scene, .pp-draw, .sa-canvas, .sa-ed-box, .sa-pm, .sa-buckle) {
   --ink: #1f2a37; --ink-2: #4b5563; --muted: #6b7280; --card: #ffffff; --line: #e5e0d4; --navy: #1e2b3c; --edge: #1e2b3c; --soft: #f4f6f9;
   color: var(--ink); color-scheme: light;
 }
@@ -1239,3 +1239,29 @@ html[data-theme="dark"] .dupa tr.grand td { background: transparent; }
   .sa-data { max-height: none; }
 }
 @media print { .sa-ribbon, .sa-status { display: none; } }
+
+/* v3.7.0 (SA-19): drawing canvas. The HTML box takes the pointer (touch-action: none on the box, not the SVG). */
+.sa-ed-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: 0 0 .5rem; font-size: .85rem; }
+.sa-ed-bar label { margin: 0; font-weight: 400; font-size: .85rem; }
+.sa-ed-bar select { font-size: .85rem; padding: .2rem .35rem; width: auto; }
+.sa-ed-zoom { display: inline-flex; gap: .3rem; }
+.sa-ed-zoom .chip { cursor: pointer; min-width: 2rem; }
+.sa-ed-hint { color: var(--muted); font-size: .8rem; }
+.sa-ed-box { position: relative; border: 1.5px solid var(--edge); border-radius: 12px; overflow: hidden; background: #fbfcfe; box-shadow: 3px 3px 0 var(--edge);
+  color: #0a1524; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.sa-ed-box.tool-move { cursor: grab; }
+.sa-ed-box.tool-move:active { cursor: grabbing; }
+.sa-ed-box svg { display: block; width: 100%; height: auto; max-height: 70vh; }
+.sa-ed-grid path { stroke: #e3e8ef; stroke-width: 1; }
+.sa-ed-grid path.major { stroke: #c9d2de; }
+.sa-ed-axis { stroke-width: 2; }
+.sa-ed-axis.x { stroke: #d9480f; } .sa-ed-axis.y { stroke: #2f9e44; }
+.sa-ed-mem line { stroke: #1f3a5c; stroke-width: 3.5; stroke-linecap: round; }
+.sa-ed-mem.on line { stroke: #d9480f; }
+.sa-ed-mem text { fill: #5b6b7e; font-size: 11px; font-weight: 500; }
+.sa-ed-node circle { fill: #0a1524; }
+.sa-ed-node.on circle { fill: #d9480f; }
+.sa-ed-node text { font-size: 12px; font-weight: 600; fill: #0a1524; }
+.sa-ed-sup { fill: #e6ecf3; stroke: #0a1524; stroke-width: 1.6; }
+.sa-ed-rubber { stroke: #d9480f; stroke-width: 2; stroke-dasharray: 6 4; }
+.sa-ed-cur { fill: none; stroke: #d9480f; stroke-width: 1.6; }

@@ -24,6 +24,8 @@ import { buildSaWorkbook } from "@/lib/sa/xlsx";
 import { APP_VERSION } from "@/lib/modules";
 import OfflineButton from "@/components/OfflineButton";
 import SaRibbon, { type RibbonGroup } from "@/components/SaRibbon";
+import SaEditCanvas, { type DrawTool } from "@/components/SaEditCanvas";
+import { redo, remember, removeSel, undo, type Hist } from "@/lib/sa/edit";
 import { materialsUsed, sectionsUsed } from "@/lib/sa/inventory";
 import { GROUPS, LIBRARY, memberProps, sectionBy, selfWeight } from "@/lib/sa/library";
 import {
@@ -72,6 +74,11 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const [cloudNote, setCloudNote] = useState<string | null>(null);
   const [showSteps, setShowSteps] = useState(false);
   const [panel, setPanel] = useState(true); // v3.6.0: Model data panel beside the drawing
+  // v3.7.0 (SA-19): drawing tools, undo history and the cursor position for the status bar
+  const [tool, setTool] = useState<"select" | DrawTool>("select");
+  const [hist, setHist] = useState<Hist>({ past: [], future: [] });
+  const [cursor, setCursorPos] = useState<{ p: { x: number; y: number } | null; ppm: number }>({ p: null, ppm: 0 });
+  const [fitKey, setFitKey] = useState(0);
   const stepsRef = useRef<HTMLElement>(null);
   const [printing, setPrinting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -110,7 +117,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
     if (c.ok) { setOpenList([...c.data, ...dev]); setCloudNote(null); } else setCloudNote(c.reason);
   };
   const openModel = (m: SavedModel) => {
-    setModel(m.model); setName(m.name); setCurrent({ id: m.id, name: m.name, where: m.where }); setExId(""); setSel(null); setOpenList(null);
+    pushHist(true); setFitKey((k) => k + 1); setModel(m.model); setName(m.name); setCurrent({ id: m.id, name: m.name, where: m.where }); setExId(""); setSel(null); setOpenList(null);
     setMsg(`Opened "${m.name}".`);
   };
   const removeSaved = async (m: SavedModel) => {
@@ -131,7 +138,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
     if (!f) return;
     const r = await fromFile(f);
     if (!r) { setMsg("That file isn't a CEMP frame model."); return; }
-    setModel(r.model); setName(r.name); setCurrent(null); setExId(""); setSel(null); setMsg(`Opened "${r.name}" from the file. Save to keep it here.`);
+    pushHist(true); setFitKey((k) => k + 1); setModel(r.model); setName(r.name); setCurrent(null); setExId(""); setSel(null); setMsg(`Opened "${r.name}" from the file. Save to keep it here.`);
   };
 
   // ---- what to show: all loads together, one load case, one combination, or an envelope ----
@@ -220,7 +227,33 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   };
 
   // ---- edits ----
-  const upd = (fn: (m: UModel) => UModel) => setModel((m) => fn(m));
+  // Every edit goes through the undo history. Typing in a table cell is grouped: edits less than 0.7 s apart are one
+  // undo step. Canvas edits, examples, opening and New model are always a step of their own.
+  const modelRef = useRef(model); modelRef.current = model;
+  const lastPush = useRef(0);
+  const pushHist = (force = false) => {
+    const now = Date.now();
+    if (force || now - lastPush.current > 700) { const cur = modelRef.current; setHist((h) => remember(h, cur)); }
+    lastPush.current = force ? 0 : now;
+  };
+  const upd = (fn: (m: UModel) => UModel) => { pushHist(); setModel((m) => fn(m)); };
+  const edit = (fn: (m: UModel) => UModel) => { pushHist(true); setModel((m) => fn(m)); };
+  const doUndo = () => { const r = undo(hist, modelRef.current); if (r) { setHist(r.h); setModel(r.m); lastPush.current = 0; setMsg("Undone."); } };
+  const doRedo = () => { const r = redo(hist, modelRef.current); if (r) { setHist(r.h); setModel(r.m); lastPush.current = 0; setMsg("Redone."); } };
+  const delSel = () => { if (!sel) return; const s0 = sel; edit((m) => removeSel(m, s0)); setSel(null); setMsg(`Removed ${s0.kind} ${s0.id}.`); };
+  // keyboard: Ctrl/Cmd+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, Delete removes the selection, Esc back to Select (not while typing)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest("input, textarea, select") || t.isContentEditable)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); doUndo(); }
+      else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); doRedo(); }
+      else if ((e.key === "Delete" || e.key === "Backspace") && sel) { e.preventDefault(); delSel(); }
+      else if (e.key === "Escape" && tool !== "select" && tool !== "member") setTool("select");
+    };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  });
   const addNode = () => upd((m) => {
     const last = m.nodes[m.nodes.length - 1];
     return { ...m, nodes: [...m.nodes, { id: nextNodeId(m.nodes), x: last ? last.x + 3 : 0, y: last ? last.y : 0 }] };
@@ -246,10 +279,10 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
     return { ...m, mloads: [...m.mloads, l] };
   });
   const loadExample = (id: string) => {
-    setExId(id); setModel(example(id)); setSel(null); setName(""); setCurrent(null);
+    pushHist(true); setFitKey((k) => k + 1); setExId(id); setModel(example(id)); setSel(null); setName(""); setCurrent(null);
     setShow(id === "portal-combos" ? "env:LRFD" : "all"); if (id === "portal-combos") setView("M");
   };
-  const clearAll = () => { setExId(""); setModel({ nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 6, y: 0 }], members: [{ id: "AB", a: "A", b: "B", ...DEFAULT_SECTION, ra: false, rb: false }], supports: [{ node: "A", kind: "pin" }, { node: "B", kind: "rollerY" }], loads: [], mloads: [] }); setView("model"); setName(""); setCurrent(null); };
+  const clearAll = () => { pushHist(true); setFitKey((k) => k + 1); setExId(""); setModel({ nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 6, y: 0 }], members: [{ id: "AB", a: "A", b: "B", ...DEFAULT_SECTION, ra: false, rb: false }], supports: [{ node: "A", kind: "pin" }, { node: "B", kind: "rollerY" }], loads: [], mloads: [] }); setView("model"); setName(""); setCurrent(null); };
 
   // member length in m, for the "to" field of member loads
   const memberLen = (id: string) => { const b = model.members.find((x) => x.id === id), A = b && nodeAt(b.a), B = b && nodeAt(b.b); return A && B ? Math.hypot(B.x - A.x, B.y - A.y) : 0; };
@@ -267,8 +300,15 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
       { id: "new", icon: "new", label: "New model", title: "Start a new model (a simple beam)", onClick: clearAll },
     ] },
     { name: "Draw", items: [
-      { id: "node", icon: "node", label: "Node", title: "Add a node", onClick: () => { addNode(); openTab("nodes"); } },
-      { id: "member", icon: "member", label: "Member", disabled: model.nodes.length < 2, title: "Add a member between two nodes", onClick: () => { addMember(); openTab("members"); } },
+      { id: "select", icon: "select", label: "Select", on: tool === "select", title: "Select and see results (Esc)", onClick: () => setTool("select") },
+      { id: "move", icon: "move", label: "Move", on: tool === "move", title: "Drag nodes, drag the background to pan, scroll to zoom", onClick: () => setTool("move") },
+      { id: "node", icon: "node", label: "Node", on: tool === "node", title: "Tap the canvas to place nodes", onClick: () => setTool("node") },
+      { id: "member", icon: "member", label: "Member", on: tool === "member", title: "Tap two nodes or grid points to draw a member", onClick: () => setTool("member") },
+    ] },
+    { name: "Edit", items: [
+      { id: "undo", icon: "undo", label: "Undo", disabled: !hist.past.length, title: "Undo (Ctrl+Z)", onClick: doUndo },
+      { id: "redo", icon: "redo", label: "Redo", disabled: !hist.future.length, title: "Redo (Ctrl+Y)", onClick: doRedo },
+      { id: "del", icon: "del", label: "Delete", disabled: !sel, title: sel ? `Remove ${sel.kind} ${sel.id} (Delete key)` : "Select a node or member first", onClick: delSel },
     ] },
     { name: "Properties", items: [
       { id: "materials", icon: "material", label: "Materials", on: panel && tab === "materials", onClick: () => openTab("materials") },
@@ -284,8 +324,8 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         onClick: () => { setShowSteps((v) => { if (!v) setTimeout(() => stepsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); return !v; }); } },
     ] },
     { name: "Results", items: ([["model", "none", "None"], ["defl", "defl", "Deformed"], ["N", "N", "N"], ["V", "V", "V"], ["M", "M", "M"]] as [View, string, string][]).map(([v, icon, label]) => ({
-      id: v, icon, label, on: shownView === v, disabled: (!ok && v !== "model") || (!!env && v === "defl"),
-      title: env && v === "defl" ? "Pick one combination to see its deflection" : ({ model: "Model only, no results", defl: "Deflected shape", N: "Axial force N", V: "Shear force V", M: "Bending moment M" } as Record<View, string>)[v], onClick: () => setView(v),
+      id: v, icon, label, on: tool === "select" && shownView === v, disabled: (!ok && v !== "model") || (!!env && v === "defl"),
+      title: env && v === "defl" ? "Pick one combination to see its deflection" : ({ model: "Model only, no results", defl: "Deflected shape", N: "Axial force N", V: "Shear force V", M: "Bending moment M" } as Record<View, string>)[v], onClick: () => { setView(v); setTool("select"); },
     })) },
     { name: "File", items: [
       { id: "save", icon: "save", label: "Save", title: "Save to your account (or this device when offline)", onClick: save },
@@ -504,26 +544,33 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         </section>
         )}
         <div className="sa-stage">
-          <label className="sa-show">Results for
-            <select value={showKey} onChange={(e) => setShow(e.target.value)}>
-              <option value="all">All loads together, unfactored</option>
-              <optgroup label="Load cases">{LOAD_CASES.filter((k) => cases.has(k)).map((k) => <option key={k} value={`case:${k}`}>{CASE_LABEL[k]}</option>)}</optgroup>
-              {(["LRFD", "ASD"] as const).map((mt) => (
-                <optgroup key={mt} label={mt === "LRFD" ? "LRFD combinations (NSCP 203.3.1)" : "ASD combinations (NSCP 203.4.1)"}>
-                  <option value={`env:${mt}`}>{mt} envelope, max and min of all</option>
-                  {combos.filter((c) => c.method === mt).map((c) => <option key={c.id} value={`combo:${c.id}`}>{c.name}: {comboText(c, cases)}</option>)}
-                </optgroup>))}
-            </select>
-          </label>
+          {tool !== "select" ? (
+            <SaEditCanvas model={model} tool={tool} sel={sel} setSel={setSel} edit={edit} live={(fn) => setModel((m) => fn(m))} beginDrag={() => pushHist(true)}
+              setCursor={(p, ppm) => setCursorPos({ p, ppm })} say={setMsg} fitKey={fitKey} />
+          ) : (<>
+            <label className="sa-show">Results for
+              <select value={showKey} onChange={(e) => setShow(e.target.value)}>
+                <option value="all">All loads together, unfactored</option>
+                <optgroup label="Load cases">{LOAD_CASES.filter((k) => cases.has(k)).map((k) => <option key={k} value={`case:${k}`}>{CASE_LABEL[k]}</option>)}</optgroup>
+                {(["LRFD", "ASD"] as const).map((mt) => (
+                  <optgroup key={mt} label={mt === "LRFD" ? "LRFD combinations (NSCP 203.3.1)" : "ASD combinations (NSCP 203.4.1)"}>
+                    <option value={`env:${mt}`}>{mt} envelope, max and min of all</option>
+                    {combos.filter((c) => c.method === mt).map((c) => <option key={c.id} value={`combo:${c.id}`}>{c.name}: {comboText(c, cases)}</option>)}
+                  </optgroup>))}
+              </select>
+            </label>
 
-          <div className="sa-canvas">
-            <FrameSvg model={model} ok={ok} env={env} view={shownView} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} cases={cases} sel={sel} setSel={setSel}
-              caption={result.ok ? (note) => prefix + note + suffix : undefined} />
-            {!result.ok && <div className="tb-hint"><span className="sa-err">{result.reason}</span></div>}
-          </div>
+            <div className="sa-canvas">
+              <FrameSvg model={model} ok={ok} env={env} view={shownView} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} cases={cases} sel={sel} setSel={setSel}
+                caption={result.ok ? (note) => prefix + note + suffix : undefined} />
+              {!result.ok && <div className="tb-hint"><span className="sa-err">{result.reason}</span></div>}
+            </div>
+          </>)}
           <div className="sa-status" aria-live="polite">
             <span>model: {model.nodes.length} nodes, {model.members.length} members, {model.supports.length} supports, {model.loads.length + model.mloads.length} loads</span>
             <span>selection: {sel ? `${sel.kind} ${sel.id}` : "none"}</span>
+            {tool !== "select" && <span>pos: {cursor.p ? `(X ${cursor.p.x.toFixed(2)}, Y ${cursor.p.y.toFixed(2)}) m` : "–"}</span>}
+            {tool !== "select" && <span>tool: {tool}</span>}
             <span>units: kN, m</span>
             <span className={ok ? "sa-ok" : "sa-err"}>{ok ? "solved" : "not solved"}</span>
           </div>
