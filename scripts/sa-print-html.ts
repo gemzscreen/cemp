@@ -5,6 +5,10 @@ import { join } from "path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import SaCalcSheet from "@/components/SaCalcSheet";
+import Sa3dCalcSheet from "@/components/Sa3dCalcSheet";
+import { analyse3, type Sa3Ok } from "@/lib/sa";
+import { cases3, combos3, factor3 } from "@/lib/sa/design3d";
+import { EXAMPLES_3D } from "@/lib/sa/examples3d";
 import { analyse, type SaOk } from "@/lib/sa";
 import { combosFor, envelope, presentCases, solveCombos } from "@/lib/sa/combos";
 import { colChecks, rcChecks } from "@/lib/sa/design";
@@ -53,5 +57,15 @@ for (const [file, model, what] of jobs) {
     label: what === "env" ? "LRFD envelope" : what === "U2" ? "LRFD 2" : "All loads together, unfactored",
   }));
   writeFileSync(join(out, `${file}.html`), `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div class="sa sa-printing"><div class="sa-calc-wrap">${sheet}</div></div></body></html>`);
+  console.log(`${file}.html`);
+}
+
+// v3.10.0 (SA-22): the 3D calc sheet, printed from a box straight under <body>
+for (const [file, key, combo] of [["3d-steel-lrfd", "steel", "LRFD"], ["3d-frame-all", "frame", null], ["3d-grillage-all", EXAMPLES_3D[0].key, null]] as const) {
+  const model = EXAMPLES_3D.find((e) => e.key === key)!.model, cases = cases3(model), combos = combos3(model);
+  const c = combo ? combos.find((x) => x.method === combo && Object.keys(x.f).length > 2) ?? combos[0] : null;
+  const res = analyse3(c ? factor3(model, c.f) : model) as Sa3Ok;
+  const sheet = renderToStaticMarkup(createElement(Sa3dCalcSheet, { name: file, date: "20 December 2026", version: "v3.10.0", model, res, label: c ? c.name : "All loads at 1.0", combos, cases }));
+  writeFileSync(join(out, `${file}.html`), `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div class="sa3-print">${sheet}</div></body></html>`);
   console.log(`${file}.html`);
 }
