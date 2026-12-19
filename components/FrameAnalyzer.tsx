@@ -1,7 +1,7 @@
 "use client";
 // v2.16.0 Structural Analysis page (SA-03): edit a 2D frame in tables, see it drawn, and read reactions,
 // displacements and N/V/M diagrams. The engine (lib/sa) runs in the browser on every change.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { analyse, type SaOk, type SaResult } from "@/lib/sa";
 import SaSteps from "@/components/SaSteps";
 import FrameSvg, { type View } from "@/components/SaFrameSvg";
@@ -23,6 +23,8 @@ import { steelProps } from "@/lib/sa/steel";
 import { buildSaWorkbook } from "@/lib/sa/xlsx";
 import { APP_VERSION } from "@/lib/modules";
 import OfflineButton from "@/components/OfflineButton";
+import SaRibbon, { type RibbonGroup } from "@/components/SaRibbon";
+import { materialsUsed, sectionsUsed } from "@/lib/sa/inventory";
 import { GROUPS, LIBRARY, memberProps, sectionBy, selfWeight } from "@/lib/sa/library";
 import {
   CASE_LABEL, DEFAULT_DESIGN, LOAD_CASES, comboText, combosFor, crackedFor, envelope, evOf, presentCases, rhoOf, solveCombos,
@@ -37,7 +39,8 @@ import {
 } from "@/lib/sa/ui";
 
 export type { View };
-type Tab = "nodes" | "members" | "supports" | "loads";
+type Tab = "nodes" | "members" | "materials" | "sections" | "supports" | "loads";
+const TABS: Tab[] = ["nodes", "members", "materials", "sections", "supports", "loads"];
 type Sel = { kind: "node" | "member"; id: string } | null;
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
@@ -68,6 +71,8 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const [openList, setOpenList] = useState<SavedModel[] | null>(null);
   const [cloudNote, setCloudNote] = useState<string | null>(null);
   const [showSteps, setShowSteps] = useState(false);
+  const [panel, setPanel] = useState(true); // v3.6.0: Model data panel beside the drawing
+  const stepsRef = useRef<HTMLElement>(null);
   const [printing, setPrinting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState<string>(startShow ?? (start === "portal-combos" ? "env:LRFD" : "all"));
@@ -252,6 +257,45 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const prefix = env ? `${envMethod} envelope of ${env.n} combinations, max and min · ` : showLabel ? `${showLabel} · ` : "";
   const suffix = (model.selfWeight && (!factors || factors.D) ? " · self-weight included" : "") + (crackedShown ? " · RC members cracked (NSCP 208.6.2)" : "");
 
+  // ---- v3.6.0 (SA-18): toolbar and Model data panel ----
+  const mats = useMemo(() => materialsUsed(model), [model]);
+  const secs = useMemo(() => sectionsUsed(model), [model]);
+  const openTab = (t: Tab) => { setTab(t); setPanel(true); };
+  const ribbon: RibbonGroup[] = [
+    { name: "View", items: [
+      { id: "panel", icon: "panel", label: "Model data", on: panel, title: "Show or hide the Model data panel", onClick: () => setPanel((v) => !v) },
+      { id: "new", icon: "new", label: "New model", title: "Start a new model (a simple beam)", onClick: clearAll },
+    ] },
+    { name: "Draw", items: [
+      { id: "node", icon: "node", label: "Node", title: "Add a node", onClick: () => { addNode(); openTab("nodes"); } },
+      { id: "member", icon: "member", label: "Member", disabled: model.nodes.length < 2, title: "Add a member between two nodes", onClick: () => { addMember(); openTab("members"); } },
+    ] },
+    { name: "Properties", items: [
+      { id: "materials", icon: "material", label: "Materials", on: panel && tab === "materials", onClick: () => openTab("materials") },
+      { id: "sections", icon: "section", label: "Sections", on: panel && tab === "sections", onClick: () => openTab("sections") },
+    ] },
+    { name: "Conditions", items: [
+      { id: "supports", icon: "support", label: "Supports", on: panel && tab === "supports", onClick: () => openTab("supports") },
+      { id: "loads", icon: "load", label: "Loads", on: panel && tab === "loads", onClick: () => openTab("loads") },
+      { id: "sw", icon: "sw", label: "Self-weight", on: !!model.selfWeight, title: "Include member self-weight as dead load", onClick: () => upd((m) => ({ ...m, selfWeight: !m.selfWeight })) },
+    ] },
+    { name: "Analyze", items: [
+      { id: "steps", icon: "steps", label: "Working", on: showSteps, disabled: !ok || !!env, title: env ? "Pick one combination to see the working" : "Show the stiffness-method working step by step",
+        onClick: () => { setShowSteps((v) => { if (!v) setTimeout(() => stepsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); return !v; }); } },
+    ] },
+    { name: "Results", items: ([["model", "none", "None"], ["defl", "defl", "Deformed"], ["N", "N", "N"], ["V", "V", "V"], ["M", "M", "M"]] as [View, string, string][]).map(([v, icon, label]) => ({
+      id: v, icon, label, on: shownView === v, disabled: (!ok && v !== "model") || (!!env && v === "defl"),
+      title: env && v === "defl" ? "Pick one combination to see its deflection" : ({ model: "Model only, no results", defl: "Deflected shape", N: "Axial force N", V: "Shear force V", M: "Bending moment M" } as Record<View, string>)[v], onClick: () => setView(v),
+    })) },
+    { name: "File", items: [
+      { id: "save", icon: "save", label: "Save", title: "Save to your account (or this device when offline)", onClick: save },
+      { id: "open", icon: "open", label: "Open", on: !!openList, title: "Models saved on this device or in your account", onClick: showOpen },
+      { id: "json", icon: "down", label: ".json", title: "Download the model as a .json file", onClick: download },
+      { id: "upload", icon: "up", label: "Upload", title: "Open a .json file downloaded from this page", file: upload },
+      { id: "xlsx", icon: "xls", label: busy ? "Making Excel…" : "Excel", disabled: !ok || busy, onClick: exportXlsx },
+      { id: "print", icon: "print", label: "Print", disabled: !ok, title: "Print the calculation sheet", onClick: () => setPrinting(true) },
+    ] },
+  ];
 
   return (
     <div className={`sa${printing ? " sa-printing" : ""}`}>
@@ -268,42 +312,10 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         </label>
       </div>
 
-      <div className="chips sa-views" role="tablist">
-        {(["model", "defl", "N", "V", "M"] as View[]).map((v) => (
-          <button key={v} type="button" className={`chip${shownView === v ? " on" : ""}`} disabled={(!ok && v !== "model") || (!!env && v === "defl")} title={env && v === "defl" ? "Pick one combination to see its deflection" : undefined} onClick={() => setView(v)}>
-            {v === "model" ? "Model" : v === "defl" ? "Deflection" : v === "N" ? "Axial N" : v === "V" ? "Shear V" : "Moment M"}
-          </button>
-        ))}
-      </div>
-
-      <label className="sa-show">Results for
-        <select value={showKey} onChange={(e) => setShow(e.target.value)}>
-          <option value="all">All loads together, unfactored</option>
-          <optgroup label="Load cases">{LOAD_CASES.filter((k) => cases.has(k)).map((k) => <option key={k} value={`case:${k}`}>{CASE_LABEL[k]}</option>)}</optgroup>
-          {(["LRFD", "ASD"] as const).map((mt) => (
-            <optgroup key={mt} label={mt === "LRFD" ? "LRFD combinations (NSCP 203.3.1)" : "ASD combinations (NSCP 203.4.1)"}>
-              <option value={`env:${mt}`}>{mt} envelope, max and min of all</option>
-              {combos.filter((c) => c.method === mt).map((c) => <option key={c.id} value={`combo:${c.id}`}>{c.name}: {comboText(c, cases)}</option>)}
-            </optgroup>))}
-        </select>
-      </label>
-
-      <div className="sa-canvas">
-        <FrameSvg model={model} ok={ok} env={env} view={shownView} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} cases={cases} sel={sel} setSel={setSel}
-          caption={result.ok ? (note) => prefix + note + suffix : undefined} />
-        {!result.ok && <div className="tb-hint"><span className="sa-err">{result.reason}</span></div>}
-      </div>
+      <SaRibbon groups={ribbon} />
 
       <div className="sa-file panel">
         <label className="sa-name">Model name<input value={name} maxLength={120} placeholder="Untitled frame" onChange={(e) => setName(e.target.value)} /></label>
-        <div className="tb-btns">
-          <button type="button" className="chip on" onClick={save}>Save</button>
-          <button type="button" className={`chip${openList ? " on" : ""}`} onClick={showOpen} title="Models saved on this device or in your account">Open saved…</button>
-          <button type="button" className="chip" onClick={download}>Download .json</button>
-          <button type="button" className="chip" onClick={exportXlsx} disabled={!ok || busy}>{busy ? "Making Excel…" : "Download Excel"}</button>
-          <button type="button" className="chip" onClick={() => setPrinting(true)} disabled={!ok}>Print calculation sheet</button>
-          <label className="chip sa-upload" title="Open a .json file downloaded from this page">Upload .json<input type="file" accept="application/json,.json" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} /></label>
-        </div>
         {msg && <p className="fine sa-msg">{msg}</p>}
         {openList && (
           <div className="sa-open">
@@ -318,6 +330,206 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
           </div>
         )}
       </div>
+
+      <div className={`sa-work${panel ? "" : " wide"}`}>
+        {panel && (
+        <section className="sa-edit sa-data panel" aria-label="Model data">
+          <div className="sa-data-top">
+            <span className="sa-data-title">Model data</span>
+            <button type="button" className="sa-x" aria-label="Close the Model data panel" onClick={() => setPanel(false)}>×</button>
+          </div>
+          <div className="sa-tabs" role="tablist">
+            {TABS.map((t) => (
+              <button key={t} type="button" role="tab" aria-selected={tab === t} className={`sa-tab${tab === t ? " on" : ""}`} onClick={() => setTab(t)}>
+                {t === "nodes" ? `Nodes (${model.nodes.length})` : t === "members" ? `Members (${model.members.length})` : t === "materials" ? `Materials (${mats.length})`
+                  : t === "sections" ? `Sections (${secs.length})` : t === "supports" ? `Supports (${model.supports.length})` : `Loads (${model.loads.length + model.mloads.length})`}
+              </button>
+            ))}
+          </div>
+
+          {tab === "materials" && (
+            <div className="tbl-wrap"><table className="sa-tbl">
+              <thead><tr><th>Material</th><th>E (MPa)</th><th>γ (kN/m³)</th><th>Members</th></tr></thead>
+              <tbody>{mats.map((u) => (
+                <tr key={u.key}><td>{u.name}</td><td>{u.E.toLocaleString("en-US")}</td><td>{u.gamma}</td>
+                  <td>{u.members.map((id) => <button key={id} type="button" className={`sa-mchip${sel?.kind === "member" && sel.id === id ? " on" : ""}`} onClick={() => setSel({ kind: "member", id })}>{id}</button>)}</td></tr>))}</tbody>
+            </table>
+            <p className="fine">Materials come from each member&apos;s section: structural steel E 200,000 MPa and γ 77 kN/m³; concrete E = 4,700√f′c (NSCP 419.2.2.1) and γ 23.6 kN/m³ (NSCP Table 204-1). Change them on the Members tab.</p></div>
+          )}
+
+          {tab === "sections" && (
+            <div className="tbl-wrap"><table className="sa-tbl">
+              <thead><tr><th>Section</th><th>Type</th><th>A (mm²)</th><th>I (×10⁶ mm⁴)</th><th>Members</th><th title="Give every member with this section another one">Change all to</th></tr></thead>
+              <tbody>{secs.map((u) => (
+                <tr key={u.key}><td>{u.name}</td><td>{u.group}</td><td>{f(u.A, 0)}</td><td>{f(u.I, 3)}</td>
+                  <td>{u.members.map((id) => <button key={id} type="button" className={`sa-mchip${sel?.kind === "member" && sel.id === id ? " on" : ""}`} onClick={() => setSel({ kind: "member", id })}>{id}</button>)}</td>
+                  <td><select className="sa-sec" value="" aria-label={`Change every member with ${u.name}`} onChange={(e) => { const lib = sectionBy(e.target.value); if (lib) { const ids = new Set(u.members); upd((m) => ({ ...m, members: m.members.map((q) => (ids.has(q.id) ? { ...q, ...memberProps(lib) } : q)) })); } }}>
+                    <option value="">Pick…</option>
+                    {GROUPS.map((g) => <optgroup key={g} label={g}>{LIBRARY.filter((x) => x.group === g).map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</optgroup>)}
+                  </select></td></tr>))}</tbody>
+            </table>
+            <p className="fine">Each row is one section and the members that use it. &quot;Change all to&quot; puts a library section on every one of those members at once (E, A, I and γ). Custom sections are grouped by A and I.</p></div>
+          )}
+
+          {tab === "nodes" && (
+            <div className="tbl-wrap"><table className="sa-tbl">
+              <thead><tr><th>Node</th><th>x (m)</th><th>y (m)</th><th /></tr></thead>
+              <tbody>{model.nodes.map((n, i) => (
+                <tr key={i} className={sel?.kind === "node" && sel.id === n.id ? "on" : ""} onClick={() => setSel({ kind: "node", id: n.id })}>
+                  <td><input className="sa-id" value={n.id} onChange={(e) => { const v = e.target.value.trim().toUpperCase().slice(0, 4); if (v && !model.nodes.some((m) => m.id === v)) upd((m) => renameNode(m, n.id, v)); }} /></td>
+                  <td><Num v={n.x} set={(x) => upd((m) => ({ ...m, nodes: m.nodes.map((q) => (q.id === n.id ? { ...q, x } : q)) }))} /></td>
+                  <td><Num v={n.y} set={(y) => upd((m) => ({ ...m, nodes: m.nodes.map((q) => (q.id === n.id ? { ...q, y } : q)) }))} /></td>
+                  <td><button type="button" className="sa-x" aria-label={`Remove node ${n.id}`} onClick={() => upd((m) => removeNode(m, n.id))}>×</button></td>
+                </tr>))}</tbody>
+            </table><button type="button" className="chip sa-add" onClick={addNode}>＋ Node</button></div>
+          )}
+
+          {tab === "members" && (
+            <div className="tbl-wrap"><table className="sa-tbl">
+              <thead><tr><th>Member</th><th>From</th><th>To</th><th>Section</th><th>E (MPa)</th><th>A (mm²)</th><th>I (×10⁶ mm⁴)</th><th title="Unit weight, for self-weight">γ (kN/m³)</th><th title="Pinned at the start">Pin start</th><th title="Pinned at the end">Pin end</th><th /></tr></thead>
+              <tbody>{model.members.map((b, i) => {
+                const set = (p: Partial<typeof b>) => upd((m) => ({ ...m, members: m.members.map((q) => (q.id === b.id ? { ...q, ...p } : q)) }));
+                const nodeSel = (v: string, k: "a" | "b") => (
+                  <select value={v} onChange={(e) => set({ [k]: e.target.value })}>{model.nodes.map((n) => <option key={n.id}>{n.id}</option>)}</select>
+                );
+                return (
+                  <tr key={i} className={sel?.kind === "member" && sel.id === b.id ? "on" : ""} onClick={() => setSel({ kind: "member", id: b.id })}>
+                    <td><b>{b.id}</b></td><td>{nodeSel(b.a, "a")}</td><td>{nodeSel(b.b, "b")}</td>
+                    <td><select className="sa-sec" value={sectionBy(b.sec) ? b.sec : ""} onChange={(e) => { const lib = sectionBy(e.target.value); if (lib) set(memberProps(lib)); else set({ sec: undefined }); }}>
+                      <option value="">Custom</option>
+                      {GROUPS.map((g) => <optgroup key={g} label={g}>{LIBRARY.filter((x) => x.group === g).map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</optgroup>)}
+                    </select></td>
+                    <td><Num v={b.E} set={(E) => set({ E, sec: undefined })} w="6.5rem" /></td>
+                    <td><Num v={b.A} set={(A) => set({ A, sec: undefined })} w="6rem" /></td>
+                    <td><Num v={b.I} set={(I) => set({ I, sec: undefined })} w="5.5rem" /></td>
+                    <td><Num v={b.g ?? 77} set={(g) => set({ g })} w="4rem" /></td>
+                    <td><input type="checkbox" checked={b.ra} onChange={(e) => set({ ra: e.target.checked })} /></td>
+                    <td><input type="checkbox" checked={b.rb} onChange={(e) => set({ rb: e.target.checked })} /></td>
+                    <td><button type="button" className="sa-x" aria-label={`Remove member ${b.id}`} onClick={() => upd((m) => ({ ...m, members: m.members.filter((q) => q.id !== b.id), mloads: m.mloads.filter((l) => l.member !== b.id) }))}>×</button></td>
+                  </tr>);
+              })}</tbody>
+            </table><button type="button" className="chip sa-add" onClick={addMember} disabled={model.nodes.length < 2}>＋ Member</button>
+            <p className="fine">Pick a section to fill E, A, I and γ: W shapes and tubes in structural steel (E 200,000 MPa, γ 77 kN/m³), RC rectangles with E = 4,700√f′c (NSCP 419.2.2.1) and γ 23.6 kN/m³ (NSCP Table 204-1). Properties are from nominal plate sizes with fillets ignored, and RC uses the gross section; for cracked RC stiffness reduce I yourself (NSCP 406.6.3.1.1: 0.35 Ig beams, 0.70 Ig columns). A pinned end carries no moment.</p></div>
+          )}
+
+          {tab === "supports" && (
+            <div className="tbl-wrap"><table className="sa-tbl">
+              <thead><tr><th>Node</th><th>Support</th><th /></tr></thead>
+              <tbody>{model.supports.map((s, i) => (
+                <tr key={i}>
+                  <td><select value={s.node} onChange={(e) => upd((m) => ({ ...m, supports: m.supports.map((q, j) => (j === i ? { ...q, node: e.target.value } : q)) }))}>
+                    {model.nodes.map((n) => <option key={n.id} disabled={n.id !== s.node && model.supports.some((q) => q.node === n.id)}>{n.id}</option>)}</select></td>
+                  <td><select value={s.kind} onChange={(e) => upd((m) => ({ ...m, supports: m.supports.map((q, j) => (j === i ? { ...q, kind: e.target.value as SupportKind } : q)) }))}>
+                    {(Object.keys(SUPPORT_LABEL) as SupportKind[]).map((k) => <option key={k} value={k}>{SUPPORT_LABEL[k]}</option>)}</select></td>
+                  <td><button type="button" className="sa-x" aria-label="Remove support" onClick={() => upd((m) => ({ ...m, supports: m.supports.filter((_, j) => j !== i) }))}>×</button></td>
+                </tr>))}</tbody>
+            </table><button type="button" className="chip sa-add" onClick={addSupport} disabled={model.supports.length >= model.nodes.length}>＋ Support</button></div>
+          )}
+
+          {tab === "loads" && (
+            <div className="tbl-wrap">
+              <label className="sa-sw"><input type="checkbox" checked={!!model.selfWeight} onChange={(e) => upd((m) => ({ ...m, selfWeight: e.target.checked }))} />
+                Include self-weight <small>{(() => {
+                  const W = model.members.reduce((t, b) => { const A = model.nodes.find((n) => n.id === b.a), B = model.nodes.find((n) => n.id === b.b); return A && B ? t + selfWeight(b.A, b.g ?? 77) * Math.hypot(B.x - A.x, B.y - A.y) : t; }, 0);
+                  return `(γ × A on every member, ${f(W, 2)} kN in all)`;
+                })()}</small></label>
+              <h3 className="sa-h3">Loads at nodes</h3>
+              <table className="sa-tbl">
+                <thead><tr><th>Case</th><th>Node</th><th>Fx (kN)</th><th>Fy (kN)</th><th>Mz (kN·m)</th><th /></tr></thead>
+                <tbody>{model.loads.map((l) => {
+                  const set = (p: Partial<typeof l>) => upd((m) => ({ ...m, loads: m.loads.map((q) => (q.key === l.key ? { ...q, ...p } : q)) }));
+                  return (
+                    <tr key={l.key}>
+                      <td><CaseSel v={l.lc} set={(lc) => set({ lc })} /></td>
+                      <td><select value={l.node} onChange={(e) => set({ node: e.target.value })}>{model.nodes.map((n) => <option key={n.id}>{n.id}</option>)}</select></td>
+                      <td><Num v={l.Fx} set={(Fx) => set({ Fx })} /></td><td><Num v={l.Fy} set={(Fy) => set({ Fy })} /></td><td><Num v={l.Mz} set={(Mz) => set({ Mz })} /></td>
+                      <td><button type="button" className="sa-x" aria-label="Remove load" onClick={() => upd((m) => ({ ...m, loads: m.loads.filter((q) => q.key !== l.key) }))}>×</button></td>
+                    </tr>);
+                })}</tbody>
+              </table>
+              <button type="button" className="chip sa-add" onClick={addLoad} disabled={!model.nodes.length}>＋ Load at a node</button>
+
+              <h3 className="sa-h3">Loads on members</h3>
+              <table className="sa-tbl">
+                <thead><tr><th>Case</th><th>Member</th><th>Type</th><th>Direction</th><th>Value</th><th>Where (m from start)</th><th /></tr></thead>
+                <tbody>{model.mloads.map((l) => {
+                  const set = (p: Partial<UMLoad>) => upd((m) => ({ ...m, mloads: m.mloads.map((q) => (q.key === l.key ? ({ ...q, ...p } as UMLoad) : q)) }));
+                  return (
+                    <tr key={l.key}>
+                      <td><CaseSel v={l.lc} set={(lc) => set({ lc })} /></td>
+                      <td><select value={l.member} onChange={(e) => set({ member: e.target.value })}>{model.members.map((b) => <option key={b.id}>{b.id}</option>)}</select></td>
+                      <td>{l.kind === "point" ? "Point" : "Distributed"}</td>
+                      <td><select value={l.dir} onChange={(e) => set({ dir: e.target.value as LoadDir })}>{(Object.keys(DIR_LABEL) as LoadDir[]).map((d) => <option key={d} value={d}>{DIR_LABEL[d]}</option>)}</select></td>
+                      <td>{l.kind === "point"
+                        ? <span className="sa-pair"><Num v={l.P} set={(P) => set({ P })} w="5rem" /> kN</span>
+                        : <span className="sa-pair"><Num v={l.w1} set={(w1) => set(l.w1 === l.w2 ? { w1, w2: w1 } : { w1 })} w="4.5rem" /> → <Num v={l.w2} set={(w2) => set({ w2 })} w="4.5rem" /> kN/m</span>}</td>
+                      <td>{l.kind === "point"
+                        ? <span className="sa-pair">at <Num v={l.at} set={(at) => set({ at })} w="4.5rem" /></span>
+                        : <span className="sa-pair"><Num v={l.from} set={(from) => set({ from })} w="4rem" /> to <Num v={l.to ?? memberLen(l.member)} set={(to) => set({ to })} w="4rem" /></span>}</td>
+                      <td><button type="button" className="sa-x" aria-label="Remove load" onClick={() => upd((m) => ({ ...m, mloads: m.mloads.filter((q) => q.key !== l.key) }))}>×</button></td>
+                    </tr>);
+                })}</tbody>
+              </table>
+              <div className="tb-btns">
+                <button type="button" className="chip sa-add" onClick={() => addMLoad("dist")} disabled={!model.members.length}>＋ Distributed load</button>
+                <button type="button" className="chip sa-add" onClick={() => addMLoad("point")} disabled={!model.members.length}>＋ Point load</button>
+              </div>
+              <p className="fine">Signs follow the axes: x right, y up, moments counterclockwise. A downward load is negative. Distributed loads are per metre of member length. Put each load in its case (D dead, L live, Lr roof live, W wind, E earthquake); self-weight is dead load. Enter loads at service level: the combinations apply the factors.</p>
+
+              <h3 className="sa-h3">Load combinations</h3>
+              <div className="sa-design">
+                <label>Live load factor f₁ in LRFD 3a, 4 and 5
+                  <select value={design.f1} onChange={(e) => upd((m) => ({ ...m, design: { ...design, f1: Number(e.target.value) === 1 ? 1 : 0.5 } }))}>
+                    <option value={0.5}>0.5, other live loads</option>
+                    <option value={1}>1.0, public assembly, live load over 4.8 kPa, or garages</option>
+                  </select></label>
+                <label className="sa-sw"><input type="checkbox" checked={design.reverse} onChange={(e) => upd((m) => ({ ...m, design: { ...design, reverse: e.target.checked } }))} />
+                  Also check wind and earthquake acting the other way (−W, −E)</label>
+                <label className="sa-sw"><input type="checkbox" checked={!!design.alt} onChange={(e) => upd((m) => ({ ...m, design: { ...design, alt: e.target.checked } }))} />
+                  Add the alternate ASD combinations 203-16 to 203-18</label>
+                {cases.has("E") && <>
+                  <label className="sa-pair">Ev factor 0.5 Ca I on D <input className="sa-num" type="number" min={0} max={1} step={0.01} value={evOf(design)} onChange={(e) => upd((m) => ({ ...m, design: { ...design, ev: Math.min(1, Math.max(0, +e.target.value || 0)) } }))} /></label>
+                  <label className="sa-pair">Redundancy factor ρ <input className="sa-num" type="number" min={1} max={1.5} step={0.01} value={rhoOf(design)} onChange={(e) => upd((m) => ({ ...m, design: { ...design, rho: +e.target.value || 1 } }))} /></label>
+                </>}
+              </div>
+              {cases.has("E") && <p className="fine">Earthquake combinations use E = ρEh + Ev (NSCP 2015 Sec. 208.6.1): LRFD 5 is (1.2 + {evOf(design).toFixed(3)})D + {rhoOf(design).toFixed(2)}E + f₁L and LRFD 7 is (0.9 − {evOf(design).toFixed(3)})D ± {rhoOf(design).toFixed(2)}E. ASD takes Ev as zero. The seismic panel sets both when you put its forces in; without it, Ev = 0.22 (zone 4, soil SD) and ρ = 1.5 are used. Use ρ = 1.0 when working out drift.</p>}
+              <div className="tb-table"><table>
+                <thead><tr><th>Combination</th><th>Factored loads</th></tr></thead>
+                <tbody>{combos.map((c) => (
+                  <tr key={c.id} className={showKey === `combo:${c.id}` ? "on" : ""} onClick={() => setShow(`combo:${c.id}`)}><td>{c.name}</td><td>{comboText(c, cases)}</td></tr>))}</tbody>
+              </table></div>
+              <p className="fine">NSCP 2015 basic combinations, Sec. 203.3.1 for strength design (LRFD) and Sec. 203.4.1 for allowable stress design (ASD) (p. 2-10 to 2-11), with F, H, T and R taken as zero. Combinations that come out the same for the loads in this model are listed once. Tap a row to see its results.</p>
+            </div>
+          )}
+        </section>
+        )}
+        <div className="sa-stage">
+          <label className="sa-show">Results for
+            <select value={showKey} onChange={(e) => setShow(e.target.value)}>
+              <option value="all">All loads together, unfactored</option>
+              <optgroup label="Load cases">{LOAD_CASES.filter((k) => cases.has(k)).map((k) => <option key={k} value={`case:${k}`}>{CASE_LABEL[k]}</option>)}</optgroup>
+              {(["LRFD", "ASD"] as const).map((mt) => (
+                <optgroup key={mt} label={mt === "LRFD" ? "LRFD combinations (NSCP 203.3.1)" : "ASD combinations (NSCP 203.4.1)"}>
+                  <option value={`env:${mt}`}>{mt} envelope, max and min of all</option>
+                  {combos.filter((c) => c.method === mt).map((c) => <option key={c.id} value={`combo:${c.id}`}>{c.name}: {comboText(c, cases)}</option>)}
+                </optgroup>))}
+            </select>
+          </label>
+
+          <div className="sa-canvas">
+            <FrameSvg model={model} ok={ok} env={env} view={shownView} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} cases={cases} sel={sel} setSel={setSel}
+              caption={result.ok ? (note) => prefix + note + suffix : undefined} />
+            {!result.ok && <div className="tb-hint"><span className="sa-err">{result.reason}</span></div>}
+          </div>
+          <div className="sa-status" aria-live="polite">
+            <span>model: {model.nodes.length} nodes, {model.members.length} members, {model.supports.length} supports, {model.loads.length + model.mloads.length} loads</span>
+            <span>selection: {sel ? `${sel.kind} ${sel.id}` : "none"}</span>
+            <span>units: kN, m</span>
+            <span className={ok ? "sa-ok" : "sa-err"}>{ok ? "solved" : "not solved"}</span>
+          </div>
+        </div>
+      </div>
+
 
       {ok && (env ? <EnvResults env={env} model={model} sel={sel} setSel={setSel} /> : <Results ok={ok} model={model} unit={unit} sel={sel} setSel={setSel} />)}
 
@@ -349,7 +561,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
       )}
 
       {ok && !env && (
-        <section className="sa-steps-wrap panel">
+        <section className="sa-steps-wrap panel" ref={stepsRef}>
           <button type="button" className={`chip${showSteps ? " on" : ""}`} onClick={() => setShowSteps((v) => !v)} aria-expanded={showSteps}>
             {showSteps ? "Hide the working" : "Show the working, step by step"}
           </button>
@@ -357,149 +569,6 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         </section>
       )}
 
-      <section className="sa-edit panel">
-        <div className="sa-edit-head">
-          <div className="chips" role="tablist">
-            {(["nodes", "members", "supports", "loads"] as Tab[]).map((t) => (
-              <button key={t} type="button" className={`chip${tab === t ? " on" : ""}`} onClick={() => setTab(t)}>
-                {t === "nodes" ? `Nodes (${model.nodes.length})` : t === "members" ? `Members (${model.members.length})` : t === "supports" ? `Supports (${model.supports.length})` : `Loads (${model.loads.length + model.mloads.length})`}
-              </button>
-            ))}
-          </div>
-          <button type="button" className="chip" onClick={clearAll}>Start a new model</button>
-        </div>
-
-        {tab === "nodes" && (
-          <div className="tbl-wrap"><table className="sa-tbl">
-            <thead><tr><th>Node</th><th>x (m)</th><th>y (m)</th><th /></tr></thead>
-            <tbody>{model.nodes.map((n, i) => (
-              <tr key={i} className={sel?.kind === "node" && sel.id === n.id ? "on" : ""} onClick={() => setSel({ kind: "node", id: n.id })}>
-                <td><input className="sa-id" value={n.id} onChange={(e) => { const v = e.target.value.trim().toUpperCase().slice(0, 4); if (v && !model.nodes.some((m) => m.id === v)) upd((m) => renameNode(m, n.id, v)); }} /></td>
-                <td><Num v={n.x} set={(x) => upd((m) => ({ ...m, nodes: m.nodes.map((q) => (q.id === n.id ? { ...q, x } : q)) }))} /></td>
-                <td><Num v={n.y} set={(y) => upd((m) => ({ ...m, nodes: m.nodes.map((q) => (q.id === n.id ? { ...q, y } : q)) }))} /></td>
-                <td><button type="button" className="sa-x" aria-label={`Remove node ${n.id}`} onClick={() => upd((m) => removeNode(m, n.id))}>×</button></td>
-              </tr>))}</tbody>
-          </table><button type="button" className="chip sa-add" onClick={addNode}>＋ Node</button></div>
-        )}
-
-        {tab === "members" && (
-          <div className="tbl-wrap"><table className="sa-tbl">
-            <thead><tr><th>Member</th><th>From</th><th>To</th><th>Section</th><th>E (MPa)</th><th>A (mm²)</th><th>I (×10⁶ mm⁴)</th><th title="Unit weight, for self-weight">γ (kN/m³)</th><th title="Pinned at the start">Pin start</th><th title="Pinned at the end">Pin end</th><th /></tr></thead>
-            <tbody>{model.members.map((b, i) => {
-              const set = (p: Partial<typeof b>) => upd((m) => ({ ...m, members: m.members.map((q) => (q.id === b.id ? { ...q, ...p } : q)) }));
-              const nodeSel = (v: string, k: "a" | "b") => (
-                <select value={v} onChange={(e) => set({ [k]: e.target.value })}>{model.nodes.map((n) => <option key={n.id}>{n.id}</option>)}</select>
-              );
-              return (
-                <tr key={i} className={sel?.kind === "member" && sel.id === b.id ? "on" : ""} onClick={() => setSel({ kind: "member", id: b.id })}>
-                  <td><b>{b.id}</b></td><td>{nodeSel(b.a, "a")}</td><td>{nodeSel(b.b, "b")}</td>
-                  <td><select className="sa-sec" value={sectionBy(b.sec) ? b.sec : ""} onChange={(e) => { const lib = sectionBy(e.target.value); if (lib) set(memberProps(lib)); else set({ sec: undefined }); }}>
-                    <option value="">Custom</option>
-                    {GROUPS.map((g) => <optgroup key={g} label={g}>{LIBRARY.filter((x) => x.group === g).map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</optgroup>)}
-                  </select></td>
-                  <td><Num v={b.E} set={(E) => set({ E, sec: undefined })} w="6.5rem" /></td>
-                  <td><Num v={b.A} set={(A) => set({ A, sec: undefined })} w="6rem" /></td>
-                  <td><Num v={b.I} set={(I) => set({ I, sec: undefined })} w="5.5rem" /></td>
-                  <td><Num v={b.g ?? 77} set={(g) => set({ g })} w="4rem" /></td>
-                  <td><input type="checkbox" checked={b.ra} onChange={(e) => set({ ra: e.target.checked })} /></td>
-                  <td><input type="checkbox" checked={b.rb} onChange={(e) => set({ rb: e.target.checked })} /></td>
-                  <td><button type="button" className="sa-x" aria-label={`Remove member ${b.id}`} onClick={() => upd((m) => ({ ...m, members: m.members.filter((q) => q.id !== b.id), mloads: m.mloads.filter((l) => l.member !== b.id) }))}>×</button></td>
-                </tr>);
-            })}</tbody>
-          </table><button type="button" className="chip sa-add" onClick={addMember} disabled={model.nodes.length < 2}>＋ Member</button>
-          <p className="fine">Pick a section to fill E, A, I and γ: W shapes and tubes in structural steel (E 200,000 MPa, γ 77 kN/m³), RC rectangles with E = 4,700√f′c (NSCP 419.2.2.1) and γ 23.6 kN/m³ (NSCP Table 204-1). Properties are from nominal plate sizes with fillets ignored, and RC uses the gross section; for cracked RC stiffness reduce I yourself (NSCP 406.6.3.1.1: 0.35 Ig beams, 0.70 Ig columns). A pinned end carries no moment.</p></div>
-        )}
-
-        {tab === "supports" && (
-          <div className="tbl-wrap"><table className="sa-tbl">
-            <thead><tr><th>Node</th><th>Support</th><th /></tr></thead>
-            <tbody>{model.supports.map((s, i) => (
-              <tr key={i}>
-                <td><select value={s.node} onChange={(e) => upd((m) => ({ ...m, supports: m.supports.map((q, j) => (j === i ? { ...q, node: e.target.value } : q)) }))}>
-                  {model.nodes.map((n) => <option key={n.id} disabled={n.id !== s.node && model.supports.some((q) => q.node === n.id)}>{n.id}</option>)}</select></td>
-                <td><select value={s.kind} onChange={(e) => upd((m) => ({ ...m, supports: m.supports.map((q, j) => (j === i ? { ...q, kind: e.target.value as SupportKind } : q)) }))}>
-                  {(Object.keys(SUPPORT_LABEL) as SupportKind[]).map((k) => <option key={k} value={k}>{SUPPORT_LABEL[k]}</option>)}</select></td>
-                <td><button type="button" className="sa-x" aria-label="Remove support" onClick={() => upd((m) => ({ ...m, supports: m.supports.filter((_, j) => j !== i) }))}>×</button></td>
-              </tr>))}</tbody>
-          </table><button type="button" className="chip sa-add" onClick={addSupport} disabled={model.supports.length >= model.nodes.length}>＋ Support</button></div>
-        )}
-
-        {tab === "loads" && (
-          <div className="tbl-wrap">
-            <label className="sa-sw"><input type="checkbox" checked={!!model.selfWeight} onChange={(e) => upd((m) => ({ ...m, selfWeight: e.target.checked }))} />
-              Include self-weight <small>{(() => {
-                const W = model.members.reduce((t, b) => { const A = model.nodes.find((n) => n.id === b.a), B = model.nodes.find((n) => n.id === b.b); return A && B ? t + selfWeight(b.A, b.g ?? 77) * Math.hypot(B.x - A.x, B.y - A.y) : t; }, 0);
-                return `(γ × A on every member, ${f(W, 2)} kN in all)`;
-              })()}</small></label>
-            <h3 className="sa-h3">Loads at nodes</h3>
-            <table className="sa-tbl">
-              <thead><tr><th>Case</th><th>Node</th><th>Fx (kN)</th><th>Fy (kN)</th><th>Mz (kN·m)</th><th /></tr></thead>
-              <tbody>{model.loads.map((l) => {
-                const set = (p: Partial<typeof l>) => upd((m) => ({ ...m, loads: m.loads.map((q) => (q.key === l.key ? { ...q, ...p } : q)) }));
-                return (
-                  <tr key={l.key}>
-                    <td><CaseSel v={l.lc} set={(lc) => set({ lc })} /></td>
-                    <td><select value={l.node} onChange={(e) => set({ node: e.target.value })}>{model.nodes.map((n) => <option key={n.id}>{n.id}</option>)}</select></td>
-                    <td><Num v={l.Fx} set={(Fx) => set({ Fx })} /></td><td><Num v={l.Fy} set={(Fy) => set({ Fy })} /></td><td><Num v={l.Mz} set={(Mz) => set({ Mz })} /></td>
-                    <td><button type="button" className="sa-x" aria-label="Remove load" onClick={() => upd((m) => ({ ...m, loads: m.loads.filter((q) => q.key !== l.key) }))}>×</button></td>
-                  </tr>);
-              })}</tbody>
-            </table>
-            <button type="button" className="chip sa-add" onClick={addLoad} disabled={!model.nodes.length}>＋ Load at a node</button>
-
-            <h3 className="sa-h3">Loads on members</h3>
-            <table className="sa-tbl">
-              <thead><tr><th>Case</th><th>Member</th><th>Type</th><th>Direction</th><th>Value</th><th>Where (m from start)</th><th /></tr></thead>
-              <tbody>{model.mloads.map((l) => {
-                const set = (p: Partial<UMLoad>) => upd((m) => ({ ...m, mloads: m.mloads.map((q) => (q.key === l.key ? ({ ...q, ...p } as UMLoad) : q)) }));
-                return (
-                  <tr key={l.key}>
-                    <td><CaseSel v={l.lc} set={(lc) => set({ lc })} /></td>
-                    <td><select value={l.member} onChange={(e) => set({ member: e.target.value })}>{model.members.map((b) => <option key={b.id}>{b.id}</option>)}</select></td>
-                    <td>{l.kind === "point" ? "Point" : "Distributed"}</td>
-                    <td><select value={l.dir} onChange={(e) => set({ dir: e.target.value as LoadDir })}>{(Object.keys(DIR_LABEL) as LoadDir[]).map((d) => <option key={d} value={d}>{DIR_LABEL[d]}</option>)}</select></td>
-                    <td>{l.kind === "point"
-                      ? <span className="sa-pair"><Num v={l.P} set={(P) => set({ P })} w="5rem" /> kN</span>
-                      : <span className="sa-pair"><Num v={l.w1} set={(w1) => set(l.w1 === l.w2 ? { w1, w2: w1 } : { w1 })} w="4.5rem" /> → <Num v={l.w2} set={(w2) => set({ w2 })} w="4.5rem" /> kN/m</span>}</td>
-                    <td>{l.kind === "point"
-                      ? <span className="sa-pair">at <Num v={l.at} set={(at) => set({ at })} w="4.5rem" /></span>
-                      : <span className="sa-pair"><Num v={l.from} set={(from) => set({ from })} w="4rem" /> to <Num v={l.to ?? memberLen(l.member)} set={(to) => set({ to })} w="4rem" /></span>}</td>
-                    <td><button type="button" className="sa-x" aria-label="Remove load" onClick={() => upd((m) => ({ ...m, mloads: m.mloads.filter((q) => q.key !== l.key) }))}>×</button></td>
-                  </tr>);
-              })}</tbody>
-            </table>
-            <div className="tb-btns">
-              <button type="button" className="chip sa-add" onClick={() => addMLoad("dist")} disabled={!model.members.length}>＋ Distributed load</button>
-              <button type="button" className="chip sa-add" onClick={() => addMLoad("point")} disabled={!model.members.length}>＋ Point load</button>
-            </div>
-            <p className="fine">Signs follow the axes: x right, y up, moments counterclockwise. A downward load is negative. Distributed loads are per metre of member length. Put each load in its case (D dead, L live, Lr roof live, W wind, E earthquake); self-weight is dead load. Enter loads at service level: the combinations apply the factors.</p>
-
-            <h3 className="sa-h3">Load combinations</h3>
-            <div className="sa-design">
-              <label>Live load factor f₁ in LRFD 3a, 4 and 5
-                <select value={design.f1} onChange={(e) => upd((m) => ({ ...m, design: { ...design, f1: Number(e.target.value) === 1 ? 1 : 0.5 } }))}>
-                  <option value={0.5}>0.5, other live loads</option>
-                  <option value={1}>1.0, public assembly, live load over 4.8 kPa, or garages</option>
-                </select></label>
-              <label className="sa-sw"><input type="checkbox" checked={design.reverse} onChange={(e) => upd((m) => ({ ...m, design: { ...design, reverse: e.target.checked } }))} />
-                Also check wind and earthquake acting the other way (−W, −E)</label>
-              <label className="sa-sw"><input type="checkbox" checked={!!design.alt} onChange={(e) => upd((m) => ({ ...m, design: { ...design, alt: e.target.checked } }))} />
-                Add the alternate ASD combinations 203-16 to 203-18</label>
-              {cases.has("E") && <>
-                <label className="sa-pair">Ev factor 0.5 Ca I on D <input className="sa-num" type="number" min={0} max={1} step={0.01} value={evOf(design)} onChange={(e) => upd((m) => ({ ...m, design: { ...design, ev: Math.min(1, Math.max(0, +e.target.value || 0)) } }))} /></label>
-                <label className="sa-pair">Redundancy factor ρ <input className="sa-num" type="number" min={1} max={1.5} step={0.01} value={rhoOf(design)} onChange={(e) => upd((m) => ({ ...m, design: { ...design, rho: +e.target.value || 1 } }))} /></label>
-              </>}
-            </div>
-            {cases.has("E") && <p className="fine">Earthquake combinations use E = ρEh + Ev (NSCP 2015 Sec. 208.6.1): LRFD 5 is (1.2 + {evOf(design).toFixed(3)})D + {rhoOf(design).toFixed(2)}E + f₁L and LRFD 7 is (0.9 − {evOf(design).toFixed(3)})D ± {rhoOf(design).toFixed(2)}E. ASD takes Ev as zero. The seismic panel sets both when you put its forces in; without it, Ev = 0.22 (zone 4, soil SD) and ρ = 1.5 are used. Use ρ = 1.0 when working out drift.</p>}
-            <div className="tb-table"><table>
-              <thead><tr><th>Combination</th><th>Factored loads</th></tr></thead>
-              <tbody>{combos.map((c) => (
-                <tr key={c.id} className={showKey === `combo:${c.id}` ? "on" : ""} onClick={() => setShow(`combo:${c.id}`)}><td>{c.name}</td><td>{comboText(c, cases)}</td></tr>))}</tbody>
-            </table></div>
-            <p className="fine">NSCP 2015 basic combinations, Sec. 203.3.1 for strength design (LRFD) and Sec. 203.4.1 for allowable stress design (ASD) (p. 2-10 to 2-11), with F, H, T and R taken as zero. Combinations that come out the same for the loads in this model are listed once. Tap a row to see its results.</p>
-          </div>
-        )}
-      </section>
 
       <p className="fine">Linear elastic, first order, small deflections; shear deformation ignored. Check results by hand or another program before relying on them for design.</p>
       <OfflineButton urls={["/analysis"]} label="Save this page for offline use" />

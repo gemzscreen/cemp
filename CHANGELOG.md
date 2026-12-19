@@ -2,6 +2,17 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.6.0: Structural Analysis editor shell, SA-18 (2026-12-19)
+
+First step of the Stabileo-style editor (Stabileo used as a guide for layout only; no code taken from it).
+
+- **Toolbar** (`components/SaRibbon.tsx`) across the top of /analysis, in groups like a desktop analysis program: View (Model data panel, New model), Draw (Node, Member), Properties (Materials, Sections), Conditions (Supports, Loads, Self-weight), Analyze (Working), Results (None, Deformed, N, V, M) and File (Save, Open, .json, Upload, Excel, Print). Own line icons; every button has a text label and a tooltip, and the toolbar scrolls sideways on a phone. It replaces the old view chips and the button row under the model name.
+- **Model data panel** beside the drawing, with Nodes, Members, Materials, Sections, Supports and Loads tabs (the same tables as before, moved). Close it with × for a full-width drawing; the Model data button brings it back. Below 1,100 px wide the drawing comes first and the panel follows.
+- **Materials tab** (new): each material in use with E, γ and its members. **Sections tab** (new): each section in use with A, I and its members, and "Change all to", which puts a library section on every member that has that section.
+- **Status bar** under the drawing: model size, current selection, units and whether the model solved.
+- The analysis page uses a wider column (up to 1,560 px); the rest of the app is unchanged.
+- No engine, design or calculation change. Checks: `scripts/sa-lib-check.ts` adds the Materials and Sections grouping (every member listed once in every example, RC example names, an edited member becomes custom). All SA checks, print check, check-content, audit and build pass. Render-checked by server rendering the page through WeasyPrint at 1,600 px; not yet clicked through in a real browser.
+
 ## v3.5.1: Structural Analysis page fixes (2026-12-19)
 
 From Gemz's review of the live page (screenshots of the modal panel and the save bar), and a check of the other settings.
