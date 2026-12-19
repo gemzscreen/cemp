@@ -6,6 +6,7 @@
 import { LIBRARY, MATERIALS, selfWeight } from "@/lib/sa/library";
 import { analyse } from "@/lib/sa";
 import { EXAMPLES, example, toEngine } from "@/lib/sa/ui";
+import { materialsUsed, sectionsUsed } from "@/lib/sa/inventory";
 
 const AISC: Record<string, [number, number]> = { // A in², Ix in⁴
   W6x9: [2.68, 16.4], W6x15: [4.43, 29.1], W8x10: [2.96, 30.8], W8x18: [5.26, 61.9], W8x31: [9.13, 110],
@@ -36,6 +37,22 @@ for (const e of EXAMPLES) {
   const Ry = Object.values(r.reactions).reduce((s, x) => s + x.Ry, 0) / 1000;
   const Rx = Object.values(r.reactions).reduce((s, x) => s + x.Rx, 0) / 1000;
   ok(Math.abs(Ry - W) <= 1e-6 * Math.max(W, 1) && Math.abs(Rx) < 1e-6, `${e.id}: self-weight ΣRy ${Ry.toFixed(4)} kN = Σ γAL ${W.toFixed(4)} kN, ΣRx ${Rx.toExponential(1)}`);
+}
+// v3.6.0 (SA-18): Materials and Sections tabs group every member exactly once.
+for (const e of EXAMPLES) {
+  const m = example(e.id), mats = materialsUsed(m), secs = sectionsUsed(m);
+  const ids = (l: { members: string[] }[]) => l.flatMap((u) => u.members).sort().join(",");
+  const all = m.members.map((b) => b.id).sort().join(",");
+  ok(ids(mats) === all && ids(secs) === all && new Set(mats.map((u) => u.key)).size === mats.length && new Set(secs.map((u) => u.key)).size === secs.length,
+    `${e.id}: ${mats.length} material(s), ${secs.length} section(s), every member listed once`);
+}
+{
+  const m = example("rc-two-storey"), mats = materialsUsed(m), secs = sectionsUsed(m);
+  ok(mats.length === 1 && mats[0].name === "Concrete f′c 28 MPa" && !mats[0].custom, `rc-two-storey material: ${mats.map((u) => u.name).join(", ")}`);
+  ok(secs.length === 2 && secs.every((u) => !u.custom && u.group === "RC rectangle") && secs.find((u) => u.key === "RC300x300-28")?.members.length === 4, `rc-two-storey sections: ${secs.map((u) => `${u.name} × ${u.members.length}`).join(", ")}`);
+  const edited = { ...m, members: m.members.map((b) => (b.id === "AB" ? { ...b, E: 20000, sec: undefined } : b)) };
+  const em = materialsUsed(edited), es = sectionsUsed(edited);
+  ok(em.length === 2 && em.some((u) => u.custom && u.members.join() === "AB") && es.length === 3 && es.some((u) => u.custom && u.members.join() === "AB"), "an edited member becomes a custom material and section of its own");
 }
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);
