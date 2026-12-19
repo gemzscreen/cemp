@@ -2,6 +2,18 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.5.1: Structural Analysis page fixes (2026-12-19)
+
+From Gemz's review of the live page (screenshots of the modal panel and the save bar), and a check of the other settings.
+
+- **Tick boxes beside their labels.** The global `input { width: 100% }` stretched every checkbox across its row, so the box sat in the middle and the label dropped below it. Checkboxes and radio buttons now keep their own size app-wide (modal, second-order, seismic, influence, alternate ASD, 3D viewer, show passwords, rate sets, API keys, review).
+- **Blank button before Open was Save.** `.tb-btns .chip` (white background) came after `.chip.on` in the CSS and won, so a selected chip in a toolbar was white text on white. Selected chips in toolbars are dark again, and in Night mode too (the Night `.chip` rule had the same effect everywhere).
+- **Open saved… and Upload .json** replace Open… and Open a file: the first lists models saved on this device or in your account, the second reads a downloaded .json. The upload label also loses the form-label margin that pushed it below the row.
+- **E combinations shown with cracked RC.** Since v3.3.0 the envelope, design checks and second-order runs solve combinations with E using cracked RC members (NSCP 208.6.2), but picking one combination (or load case E) in "Results for" and the Excel export still used gross sections. In the two-storey RC example with E added, LRFD 5 (−E) gave a base moment of 89.8 kN·m on screen against 98.3 kN·m used in design. The view, the calc sheet and Excel now use the cracked model; the caption says so, and the workbook has a second block of case reactions (cracked) that the E combinations sum.
+- **Design settings kept on save.** `parseModel` kept only f1, reverse and steel grade, so Ev, ρ (set by "Put the seismic forces in"), the alternate ASD combinations and the cracked-RC switch reset to the defaults (Ev 0.22, ρ 1.5) after a save, a reload or a .json round trip. They are kept now, within their ranges (Ev 0 to 1, ρ 1 to 1.5). Ev typed on the page is also capped at 1.
+- Modal panel: the disabled "Dead loads (D)" box is now "Dead load (D) factor", and models with RC members get a note that the modal panel uses gross I while the seismic Method B period uses cracked RC.
+- Checks: `scripts/sa-xlsx-check.ts` adds an RC frame with E: 174 combination reactions recalculated by LibreOffice match the cracked solves, and the check confirms cracked and gross results differ (8.9 kN·m). `scripts/sa-combo-check.ts` adds a save round trip for the design settings. All SA checks, check-content, audit and build pass.
+
 ## v3.5.0: Government costing mode (2026-12-18)
 
 - **Private / Government switch** on the project costing panel (`costing.kind`). Switching sets VAT to the usual rate: 12% private, 5% government infrastructure (DPWH DO 197 s.2016 ABC format: VAT 5% of direct cost + mark-ups). Older projects open as Private with the same figures as before.

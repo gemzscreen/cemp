@@ -13,6 +13,7 @@ export type SaBookInput = {
   name: string; date: string; version: string;
   model: UModel; cases: Set<LoadCase>;
   caseRes: Partial<Record<LoadCase, SaOk>>;   // one unfactored solve per load case present
+  caseResCracked?: Partial<Record<LoadCase, SaOk>>; // v3.5.1: the same with cracked RC (NSCP 208.6.2), used by combinations with E
   combos: Combo[]; comboRes: Record<string, SaOk>;
   shown: { label: string; res: SaOk | null; env: Env | null };
   cache?: boolean;
@@ -137,6 +138,16 @@ export async function buildSaWorkbook(d: SaBookInput, ExcelJS: typeof ExcelJSNS)
   head(cr, 3, ["Node", "Reaction", "Unit", ...LOAD_CASES]);
   const caseVal = (k: LoadCase, c: (typeof comps)[number]) => { const res = d.caseRes[k]; return res ? c.conv(res.reactions[c.node]?.[c.k] ?? 0) : 0; };
   comps.forEach((c, i) => { cr.getRow(4 + i).values = [c.node, c.k, c.unit, ...LOAD_CASES.map((k) => caseVal(k, c))]; fmt(cr, 4 + i, [4, 5, 6, 7, 8], N3); });
+  // v3.5.1: combinations with E are solved with cracked RC members (NSCP 208.6.2), so they sum a second block of case
+  // reactions from the cracked model; without RC members or E there is no second block.
+  const crk = d.caseResCracked, crk0 = 4 + comps.length + 2;
+  if (crk) {
+    cr.getCell(`A${crk0 - 1}`).value = "Reactions per load case with RC members cracked (NSCP 208.6.2), used by the combinations with E";
+    cr.getCell(`A${crk0 - 1}`).font = { bold: true };
+    head(cr, crk0, ["Node", "Reaction", "Unit", ...LOAD_CASES]);
+    const crkVal = (k: LoadCase, c: (typeof comps)[number]) => { const res = crk[k]; return res ? c.conv(res.reactions[c.node]?.[c.k] ?? 0) : 0; };
+    comps.forEach((c, i) => { cr.getRow(crk0 + 1 + i).values = [c.node, c.k, c.unit, ...LOAD_CASES.map((k) => crkVal(k, c))]; fmt(cr, crk0 + 1 + i, [4, 5, 6, 7, 8], N3); });
+  }
 
   // ---------- Combinations (factors + reactions by formula) ----------
   const co = wb.addWorksheet("Combinations", { ...page(true), views: [{ state: "frozen", xSplit: 3 }] });
@@ -154,10 +165,10 @@ export async function buildSaWorkbook(d: SaBookInput, ExcelJS: typeof ExcelJSNS)
   head(co, rr, ["Node", "Reaction", "Unit", ...LOAD_CASES.map(() => null), ...d.combos.map((c) => c.name)]);
   const caseCols = `${col(3)}:${col(3 + LOAD_CASES.length - 1)}`.split(":");
   comps.forEach((c, i) => {
-    const row = co.getRow(rr + 1 + i), crRow = 4 + i;
+    const row = co.getRow(rr + 1 + i);
     row.values = [c.node, c.k, c.unit];
     d.combos.forEach((cb, j) => {
-      const fr = 4 + j, res = d.comboRes[cb.id];
+      const fr = 4 + j, res = d.comboRes[cb.id], crRow = crk && cb.f.E ? crk0 + 1 + i : 4 + i;
       const cell = row.getCell(4 + LOAD_CASES.length + j);
       cell.value = F(`SUMPRODUCT($${caseCols[0]}$${fr}:$${caseCols[1]}$${fr},'Case reactions'!$D$${crRow}:$H$${crRow})`, res ? c.conv(res.reactions[c.node]?.[c.k] ?? 0) : 0);
       cell.numFmt = N3;

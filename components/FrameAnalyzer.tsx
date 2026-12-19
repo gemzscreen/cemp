@@ -25,7 +25,7 @@ import { APP_VERSION } from "@/lib/modules";
 import OfflineButton from "@/components/OfflineButton";
 import { GROUPS, LIBRARY, memberProps, sectionBy, selfWeight } from "@/lib/sa/library";
 import {
-  CASE_LABEL, DEFAULT_DESIGN, LOAD_CASES, comboText, combosFor, envelope, evOf, presentCases, rhoOf, solveCombos,
+  CASE_LABEL, DEFAULT_DESIGN, LOAD_CASES, comboText, combosFor, crackedFor, envelope, evOf, presentCases, rhoOf, solveCombos,
   type Env, type LoadCase,
 } from "@/lib/sa/combos";
 import {
@@ -140,7 +140,12 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const factors = useMemo(() => (showKey.startsWith("case:") ? { [showKey.slice(5)]: 1 } : showKey.startsWith("combo:") ? combos.find((c) => c.id === showKey.slice(6))?.f : undefined), [showKey, combos]);
   const showLabel = showKey === "all" ? "" : showKey.startsWith("case:") ? `Load case ${CASE_LABEL[showKey.slice(5) as LoadCase]}`
     : envMethod ? `${envMethod} envelope` : (() => { const c = combos.find((x) => x.id === showKey.slice(6)); return c ? `${c.name}: ${comboText(c, cases)}` : ""; })();
-  const engineModel = useMemo(() => toEngine(model, factors), [model, factors]);
+  // v3.5.1: a combination or load case with E is shown with cracked RC stiffness (NSCP 208.6.2), the same model the
+  // envelope, the design checks and the Excel export use; before, picking one combination showed uncracked results.
+  const cracked = useMemo(() => crackedFor(model), [model]);
+  const crackedShown = !!cracked && !!factors?.E;
+  const engineModel = useMemo(() => toEngine(crackedShown && cracked ? cracked : model, factors), [model, factors, cracked, crackedShown]);
+  const plainModel = useMemo(() => toEngine(model, factors), [model, factors]);
   const envRes = useMemo(() => {
     if (!envMethod) return null;
     const runs = solveCombos(model, combos.filter((c) => c.method === envMethod));
@@ -192,10 +197,12 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
     try {
       const ExcelJS = (await import("exceljs")).default;
       const caseRes = Object.fromEntries([...cases].flatMap((k) => { const r = analyse(toEngine(model, { [k]: 1 })); return r.ok ? [[k, r]] : []; }));
-      const comboRes = Object.fromEntries(combos.flatMap((c) => { const r = analyse(toEngine(model, c.f)); return r.ok ? [[c.id, r]] : []; }));
+      // v3.5.1: combinations with E use cracked RC (as on the page), so their reactions sum the cracked case reactions.
+      const caseResCracked = cracked && combos.some((c) => c.f.E) ? Object.fromEntries([...cases].flatMap((k) => { const r = analyse(toEngine(cracked, { [k]: 1 })); return r.ok ? [[k, r]] : []; })) : undefined;
+      const comboRes = Object.fromEntries(solveCombos(model, combos).flatMap((r) => (r.res.ok ? [[r.combo.id, r.res]] : [])));
       const nm = name.trim() || "Untitled frame";
       const buf = await buildSaWorkbook({
-        name: nm, date: longDate(), version: APP_VERSION, model, cases, caseRes, combos, comboRes,
+        name: nm, date: longDate(), version: APP_VERSION, model, cases, caseRes, caseResCracked, combos, comboRes,
         shown: { label: env ? `${envMethod} envelope` : showLabel || "All loads together, unfactored", res: env ? null : ok, env },
       }, ExcelJS);
       const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
@@ -243,7 +250,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const memberLen = (id: string) => { const b = model.members.find((x) => x.id === id), A = b && nodeAt(b.a), B = b && nodeAt(b.b); return A && B ? Math.hypot(B.x - A.x, B.y - A.y) : 0; };
   const unit = shownView === "M" ? "kN·m" : "kN";
   const prefix = env ? `${envMethod} envelope of ${env.n} combinations, max and min · ` : showLabel ? `${showLabel} · ` : "";
-  const suffix = model.selfWeight && (!factors || factors.D) ? " · self-weight included" : "";
+  const suffix = (model.selfWeight && (!factors || factors.D) ? " · self-weight included" : "") + (crackedShown ? " · RC members cracked (NSCP 208.6.2)" : "");
 
 
   return (
@@ -291,11 +298,11 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         <label className="sa-name">Model name<input value={name} maxLength={120} placeholder="Untitled frame" onChange={(e) => setName(e.target.value)} /></label>
         <div className="tb-btns">
           <button type="button" className="chip on" onClick={save}>Save</button>
-          <button type="button" className={`chip${openList ? " on" : ""}`} onClick={showOpen}>Open…</button>
+          <button type="button" className={`chip${openList ? " on" : ""}`} onClick={showOpen} title="Models saved on this device or in your account">Open saved…</button>
           <button type="button" className="chip" onClick={download}>Download .json</button>
           <button type="button" className="chip" onClick={exportXlsx} disabled={!ok || busy}>{busy ? "Making Excel…" : "Download Excel"}</button>
           <button type="button" className="chip" onClick={() => setPrinting(true)} disabled={!ok}>Print calculation sheet</button>
-          <label className="chip sa-upload">Open a file<input type="file" accept="application/json,.json" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} /></label>
+          <label className="chip sa-upload" title="Open a .json file downloaded from this page">Upload .json<input type="file" accept="application/json,.json" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} /></label>
         </div>
         {msg && <p className="fine sa-msg">{msg}</p>}
         {openList && (
@@ -320,7 +327,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         <SaModal model={model} ui={mo} setUi={setMo} res={modalRes} />
         <SaSeismic o={eq.o} setO={(o) => setEq((v) => ({ ...v, o }))} open={eq.open} setOpen={(open) => setEq((v) => ({ ...v, open }))} res={seisRes} applied={seisApplied} drift={driftRes}
           apply={() => { if (seisRes?.ok) upd((m) => ({ ...withSeismic(m, seisRes), design: { ...(m.design ?? DEFAULT_DESIGN), ev: seisRes.Ev, rho: seisRes.rho } })); }} />
-        <SaInfluence model={engineModel} />
+        <SaInfluence model={plainModel} />
       </>)}
 
       {hasSteel && (
@@ -479,7 +486,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
               <label className="sa-sw"><input type="checkbox" checked={!!design.alt} onChange={(e) => upd((m) => ({ ...m, design: { ...design, alt: e.target.checked } }))} />
                 Add the alternate ASD combinations 203-16 to 203-18</label>
               {cases.has("E") && <>
-                <label className="sa-pair">Ev factor 0.5 Ca I on D <input className="sa-num" type="number" min={0} max={1} step={0.01} value={evOf(design)} onChange={(e) => upd((m) => ({ ...m, design: { ...design, ev: Math.max(0, +e.target.value || 0) } }))} /></label>
+                <label className="sa-pair">Ev factor 0.5 Ca I on D <input className="sa-num" type="number" min={0} max={1} step={0.01} value={evOf(design)} onChange={(e) => upd((m) => ({ ...m, design: { ...design, ev: Math.min(1, Math.max(0, +e.target.value || 0)) } }))} /></label>
                 <label className="sa-pair">Redundancy factor ρ <input className="sa-num" type="number" min={1} max={1.5} step={0.01} value={rhoOf(design)} onChange={(e) => upd((m) => ({ ...m, design: { ...design, rho: +e.target.value || 1 } }))} /></label>
               </>}
             </div>

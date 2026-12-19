@@ -8,6 +8,7 @@
 import { analyse, stationAt, type SaOk } from "@/lib/sa";
 import { combosFor, combosForCases, comboText, envelope, nscpAlt, nscpTable, solveCombos, EV_DEFAULT, LOAD_CASES, RHO_DEFAULT, type LoadCase } from "@/lib/sa/combos";
 import { example, toEngine } from "@/lib/sa/ui";
+import { parseModel } from "@/lib/sa/store";
 
 let fails = 0;
 const ok = (c: boolean, m: string) => { console.log(`${c ? "ok  " : "FAIL"} ${m}`); if (!c) fails++; };
@@ -90,6 +91,15 @@ ok(bad === 0, `envelope holds every LRFD combination at every station (${bad} br
 // No load case at all except D: only the D-bearing combinations survive
 const dOnly = { ...m, loads: [], mloads: m.mloads.filter((l) => !l.lc) };
 ok(combosFor(dOnly).map((c) => c.name).join(", ") === "LRFD 1, LRFD 2, LRFD 6, ASD 1, ASD 7", `dead load only: ${combosFor(dOnly).map((c) => c.name).join(", ")}`);
+
+// v3.5.1: design settings survive save, reload and .json files (Ev, ρ, alternate ASD and cracked RC were dropped before).
+{
+  const dz = { f1: 1 as const, reverse: false, wGrade: "A572-50" as const, ev: 0.18, rho: 1.2, alt: true, crackedE: false };
+  const back = parseModel(JSON.parse(JSON.stringify({ format: "cemp-sa/1", model: { ...m, design: dz } })))?.design;
+  ok(JSON.stringify(back) === JSON.stringify(dz), `design settings kept by parseModel: ${JSON.stringify(back)}`);
+  const bad = parseModel({ ...m, design: { f1: 0.5, reverse: true, ev: 7, rho: 0.4, alt: "yes", crackedE: true } })?.design;
+  ok(JSON.stringify(bad) === JSON.stringify({ f1: 0.5, reverse: true }), `out-of-range settings dropped to defaults: ${JSON.stringify(bad)}`);
+}
 
 console.log(fails ? `${fails} FAILED` : "ALL PASS");
 process.exit(fails ? 1 : 0);
