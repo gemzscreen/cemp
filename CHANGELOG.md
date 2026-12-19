@@ -2,6 +2,16 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.5.0: Government costing mode (2026-12-18)
+
+- **Private / Government switch** on the project costing panel (`costing.kind`). Switching sets VAT to the usual rate: 12% private, 5% government infrastructure (DPWH DO 197 s.2016 ABC format: VAT 5% of direct cost + mark-ups). Older projects open as Private with the same figures as before.
+- **VAT inside each item in government mode**, as in a DUPA: V_i = round2(Q_i × 5%), item amount = Q_i + V_i, total = Σ item amounts. The quotation shows VAT-inclusive item amounts, "TOTAL CONTRACT PRICE (VAT inclusive)" and "of which VAT 5%". Private mode keeps VAT once on the subtotal. Issued revisions are unchanged (older snapshots have no kind and print as before).
+- **DUPA per item** (`components/DupaTable.tsx`): A labour, B equipment (incl. minor tools), C = A + B, D materials, E direct cost, F OCM % of E, G profit % of E, H VAT % of (E + F + G), I total, J unit cost = I ÷ the item's work quantity (from its trade-crew preset; 1 lot otherwise). Lettering follows the DUPA workbooks without the hourly output rows.
+- **Minor tools** (`costing.tools`, % of labour, added to equipment; 0% by default). DPWH DUPAs use 5 to 10%.
+- **OCM / profit ceiling check** in government mode (`ceilingCheck`, `MARKUP_CEILINGS`): EDC up to ₱5M 12% / 12%, over ₱5M to ₱50M 9% / 8%, over ₱50M to ₱150M 7% / 8%, over ₱150M 6% / 8% (DPWH DO 29 s.2011; DO 197 s.2016 later revised the ABC guidelines). Warning only, flagged to verify against the current DPWH department order and RA 12009 IRR.
+- **Excel**: Cost build-up gains Minor tools %, Minor tools, Before VAT, VAT in item and Amount columns; government projects get a DUPA sheet linked to Cost build-up.
+- Checks: `npx tsx scripts/costing-check.ts` (engine rules, ceiling brackets, workbook recalculated by LibreOffice with cached results stripped: item amounts, VAT, totals, DUPA I and J lines) and `python3 scripts/costing-check.py` (independent re-implementation, both modes). Both ALL PASS. Hand check, item 1 of the sample: E = 8,359.52 + 5,175.00 + 517.50 = 14,052.02; × 1.17 = 16,440.86; VAT 5% = 822.04; amount 17,262.90.
+
 ## v3.4.1: Structural Analysis audit fixes - RC columns: (EI)eff from βdns, tie size (2026-12-13)
 
 From the check of the unverified items in the SE audit of v3.2.0. Every value was read from the NSCP 2015 PDF; the printed page is given.

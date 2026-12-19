@@ -11,10 +11,11 @@ export const longDate = (iso: string) => new Date(`${iso}T00:00:00+08:00`).toLoc
 export const addDays = (iso: string, d: number) => { const t = new Date(`${iso}T00:00:00+08:00`); t.setDate(t.getDate() + d); return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(t); };
 export const revNo = (base: string, rev: number) => (rev > 0 ? `${base}-R${rev}` : base);
 
+// v3.5.0: costing.kind is missing on older snapshots (= private, VAT on the total).
 export type QuoteSnap = {
   rev: number; issuedAt?: string;
   r: Pick<ProjectCost, "subtotal" | "vat" | "total"> & { items: Pick<ProjectCost["items"][number], "id" | "no" | "label" | "calcKey" | "lump">[] };
-  costing: Pick<Costing, "vat">; q: QuoteInfo; iss: Issuer; signer: string; cur?: Currency;
+  costing: Pick<Costing, "vat"> & Partial<Pick<Costing, "kind">>; q: QuoteInfo; iss: Issuer; signer: string; cur?: Currency;
   project: { name: string; client: string | null; location: string | null };
   calcTitles: Record<string, string>; dateLong: string; validUntil: string | null;
 };
@@ -33,7 +34,7 @@ export function buildQuote(p: ProjectRow, issuerRaw: unknown, ratesRaw: unknown,
   const snap: QuoteSnap = {
     rev,
     r: { subtotal: full.subtotal, vat: full.vat, total: full.total, items: full.items.map(({ id, no, label, calcKey, lump }) => ({ id, no, label, calcKey, lump })) },
-    costing: { vat: costing.vat }, cur: set.currency, q, iss, signer: iss.name || fullName || "",
+    costing: { vat: costing.vat, kind: costing.kind }, cur: set.currency, q, iss, signer: iss.name || fullName || "",
     project: { name: p.name, client: p.client, location: p.location },
     calcTitles: Object.fromEntries(items.map((it) => [it.calcKey, CALCS[it.calcKey]?.title ?? it.calcKey])),
     dateLong: longDate(q.date), validUntil: q.validity > 0 ? longDate(addDays(q.date, q.validity)) : null,

@@ -709,6 +709,7 @@ a.item-link:hover { color: var(--safe); }
 .q-items .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .q-items tfoot td { border-bottom: 0; padding: .3rem .55rem; }
 .q-items tr.q-total td { font-weight: 800; font-size: 1.02rem; border-top: 2px solid var(--edge); background: #fdf3cf; }
+.q-items tr.q-vatin td { font-size: .85rem; font-style: italic; border-top: 0; }
 .q-words { font-size: .85rem; margin: .4rem 0 1rem; }
 .q-block h3 { font-size: .9rem; margin: .9rem 0 .2rem; color: var(--navy); }
 .q-block p { margin: 0; white-space: pre-wrap; }
@@ -1178,3 +1179,18 @@ html[data-theme="dark"] :is(.sa-pm, .sa-buckle) { background: #fff; border-radiu
 .sa-3d-card{border:1px solid var(--line);border-radius:8px;padding:.5rem .75rem;margin:.5rem 0}
 .sa-3d-card h3{display:flex;gap:.5rem;align-items:center;justify-content:space-between}
 .sa-3d-design{margin-top:.75rem}.sa-3d-design summary{cursor:pointer}.sa-3d-design ol{padding-left:1.2rem}
+
+/* v3.5.0 government costing: kind switch, ceiling warning, DUPA cards */
+.kind-sw { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.kind-sw button { width: auto; border: 0; border-radius: 0; padding: .35rem .8rem; background: var(--card); color: inherit; font-weight: 600; box-shadow: none; }
+.kind-sw button[aria-pressed="true"] { background: var(--bar); color: #fff; }
+.dupa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: .8rem; margin-top: .6rem; }
+.dupa { border: 1px solid var(--line); border-radius: 10px; padding: .5rem .6rem; background: var(--card); min-width: 0; }
+.dupa-head { display: flex; justify-content: space-between; gap: .5rem; margin-bottom: .3rem; }
+.dupa td { padding: .22rem .4rem; }
+.dupa .dupa-k { width: 1.8rem; color: #6b7785; font-weight: 700; }
+.dupa tr.grand td { border-top: 2px solid var(--edge); background: #fdf3cf; }
+html[data-theme="dark"] .dupa tr.grand td { background: transparent; }
+.dupa table { width: 100%; min-width: 0; table-layout: fixed; }
+.dupa td { white-space: normal; overflow-wrap: anywhere; }
+.dupa td.num { width: 8.6rem; white-space: nowrap; }
