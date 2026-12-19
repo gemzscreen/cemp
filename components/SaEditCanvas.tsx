@@ -1,13 +1,15 @@
 "use client";
 // v3.7.0 (SA-19): draw the frame on the canvas. Tools come from the toolbar: Move (drag nodes, drag the background
 // to pan), Node (tap to place a node) and Member (tap two nodes or two grid points; it keeps drawing from the last
-// node until Esc or another tool). Points snap to the grid and to nodes nearby. The edits themselves are pure
+// node until Esc or another tool), Support (tap a node) and Load (tap a node or a member; v3.8.0, SA-20).
+// Points snap to the grid and to nodes nearby. The edits themselves are pure
 // functions in lib/sa/edit.ts. A tap is a pointer that moved less than 10 px (same rule as the Truss Builder).
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { UModel } from "@/lib/sa/ui";
-import { GRID_STEPS, addMemberBetween, addNodeAt, fitCam, moveNode, nodeNear, snap, zoomAt, type Cam } from "@/lib/sa/edit";
+import { LOAD_CASES } from "@/lib/sa/combos";
+import { DIR_LABEL, SUPPORT_LABEL, type LoadDir, type SupportKind, type UModel } from "@/lib/sa/ui";
+import { DEFAULT_LOAD, GRID_STEPS, addMemberBetween, addMemberLoad, addNodeAt, addNodeLoad, along, fitCam, memberLength, moveNode, nodeNear, setSupport, snap, zoomAt, type Cam, type LoadSpec } from "@/lib/sa/edit";
 
-export type DrawTool = "move" | "node" | "member";
+export type DrawTool = "move" | "node" | "member" | "support" | "load";
 type Sel = { kind: "node" | "member"; id: string } | null;
 const W = 800, H = 480, TAP = 10, HIT = 14; // drawing units; HIT = node pick radius
 
@@ -25,6 +27,9 @@ export default function SaEditCanvas({ model, tool, sel, setSel, edit, live, beg
   const [snapOn, setSnapOn] = useState(true);
   const [from, setFrom] = useState<string | null>(null); // member tool: the node a new member starts at
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+  const [supKind, setSupKind] = useState<SupportKind | "none">("pin");
+  const [spec, setSpec] = useState<LoadSpec>(DEFAULT_LOAD);
+  const sp = (p: Partial<LoadSpec>) => setSpec((v) => ({ ...v, ...p }));
   const drag = useRef<{ kind: "node" | "pan" | "none"; id?: string; sx: number; sy: number; moved: boolean; cam0: Cam; p0: { x: number; y: number } } | null>(null);
 
   useEffect(() => { setCam(fitCam(model, W, H)); }, [fitKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -103,6 +108,31 @@ export default function SaEditCanvas({ model, tool, sel, setSel, edit, live, beg
       if (s.node && nodeNear(model, p.x, p.y, HIT / cam.ppm)) { setSel({ kind: "node", id: s.node }); return; }
       const mb = memberNear(p.x, p.y); setSel(mb ? { kind: "member", id: mb } : null); return;
     }
+    if (tool === "support") {
+      const nd = nodeNear(model, p.x, p.y, HIT / cam.ppm);
+      if (!nd) { say("Tap a node to put a support on it."); return; }
+      edit((m) => setSupport(m, nd, supKind === "none" ? null : supKind)); setSel({ kind: "node", id: nd });
+      say(supKind === "none" ? `Support at ${nd} taken off.` : `${SUPPORT_LABEL[supKind]} support at ${nd}.`);
+      return;
+    }
+    if (tool === "load") {
+      if (spec.kind === "node") {
+        const nd = nodeNear(model, p.x, p.y, HIT / cam.ppm);
+        if (!nd) { say("Tap a node for a load at a node, or pick a member load above."); return; }
+        const r = addNodeLoad(model, nd, spec);
+        if (!r.ok) { say(r.reason); return; }
+        edit(() => r.m); setSel({ kind: "node", id: nd }); say(`Load added at ${nd} (case ${spec.lc}).`);
+        return;
+      }
+      const mb = memberNear(p.x, p.y);
+      if (!mb) { say("Tap a member for a member load, or pick a load at a node above."); return; }
+      const a = along(model, mb, p.x, p.y), at = snapOn ? Math.min(memberLength(model, mb), snap(a, step)) : a;
+      const r = addMemberLoad(model, mb, spec, at);
+      if (!r.ok) { say(r.reason); return; }
+      edit(() => r.m); setSel({ kind: "member", id: mb });
+      say(spec.kind === "point" ? `Point load on ${mb} at ${at.toFixed(2)} m from ${model.members.find((b) => b.id === mb)?.a} (case ${spec.lc}).` : `Distributed load on ${mb} (case ${spec.lc}).`);
+      return;
+    }
     if (tool === "node") {
       if (s.node) { setSel({ kind: "node", id: s.node }); return; }
       const r = addNodeAt(model, s.x, s.y);
@@ -129,7 +159,51 @@ export default function SaEditCanvas({ model, tool, sel, setSel, edit, live, beg
   }, [cam, step]);
 
   const fromNode = from ? model.nodes.find((n) => n.id === from) : null;
+  // loads drawn as arrows pointing at where they act; length fixed, labels give the size and case
+  const arrow = (k: string, x: number, y: number, ux: number, uy: number, len: number, label?: string, lift = 0) => {
+    const tx = x - ux * len, ty = y + uy * len, h = 6, a = Math.atan2(-uy, ux); // screen y is down
+    return (
+      <g key={k} className="sa-ed-load">
+        <line x1={tx} y1={ty} x2={x} y2={y} />
+        <path d={`M${x},${y} L${x - h * Math.cos(a - 0.45)},${y - h * Math.sin(a - 0.45)} L${x - h * Math.cos(a + 0.45)},${y - h * Math.sin(a + 0.45)} Z`} />
+        {label && <text x={tx + (ux >= 0 ? -4 : 4)} y={ty + (uy > 0 ? -4 : 12) - lift} textAnchor={ux > 0.3 ? "end" : ux < -0.3 ? "start" : "middle"}>{label}</text>}
+      </g>
+    );
+  };
+  const loadGlyphs = () => {
+    const out: React.ReactNode[] = [];
+    const tag = (lc?: string) => (lc && lc !== "D" ? ` ${lc}` : "");
+    const stack = new Map<string, number>(); // several loads on one member or node: lift each label above the last
+    const lift = (id: string) => { const n = stack.get(id) ?? 0; stack.set(id, n + 1); return n * 13; };
+    for (const l of model.loads) {
+      const n = model.nodes.find((q) => q.id === l.node); if (!n) continue;
+      const F = Math.hypot(l.Fx, l.Fy);
+      if (F > 0) out.push(arrow(l.key, X(n.x), Y(n.y), l.Fx / F, l.Fy / F, 40, `${+F.toFixed(2)} kN${tag(l.lc)}`, lift(`n${l.node}`)));
+      if (l.Mz) out.push(<text key={l.key + "m"} className="sa-ed-lt" x={X(n.x) + 10} y={Y(n.y) + 16}>{l.Mz > 0 ? "↺" : "↻"} {Math.abs(l.Mz)} kN·m{tag(l.lc)}</text>);
+    }
+    for (const l of model.mloads) {
+      const b = model.members.find((q) => q.id === l.member), A = b && model.nodes.find((q) => q.id === b.a), B = b && model.nodes.find((q) => q.id === b.b);
+      if (!A || !B) continue;
+      const L = Math.hypot(B.x - A.x, B.y - A.y); if (!L) continue;
+      const c = (B.x - A.x) / L, sn = (B.y - A.y) / L;
+      const d = l.dir === "gY" ? [0, 1] : l.dir === "gX" ? [1, 0] : l.dir === "ly" ? [-sn, c] : [c, sn];
+      const pt = (x: number) => [A.x + c * x, A.y + sn * x];
+      if (l.kind === "point") {
+        if (!l.P) continue; const [px, py] = pt(Math.min(Math.max(l.at, 0), L)), sg = Math.sign(l.P);
+        out.push(arrow(l.key, X(px), Y(py), d[0] * sg, d[1] * sg, 40, `${Math.abs(l.P)} kN${tag(l.lc)}`, lift(`m${l.member}`)));
+        continue;
+      }
+      const a = Math.max(0, l.from), e = Math.min(L, l.to ?? L), wm = Math.max(Math.abs(l.w1), Math.abs(l.w2)); if (!(e > a) || !wm) continue;
+      const nA = Math.max(2, Math.round(((e - a) / L) * 7) + 1), up = lift(`m${l.member}`);
+      for (let i = 0; i < nA; i++) {
+        const xx = a + ((e - a) * i) / (nA - 1), w = l.w1 + ((l.w2 - l.w1) * (xx - a)) / (e - a), [px, py] = pt(xx), sg = Math.sign(w) || 1;
+        if (Math.abs(w) > 1e-9) out.push(arrow(`${l.key}${i}`, X(px), Y(py), d[0] * sg, d[1] * sg, 8 + (22 * Math.abs(w)) / wm, i === Math.floor((nA - 1) / 2) ? `${l.w1 === l.w2 ? Math.abs(l.w1) : `${l.w1}→${l.w2}`} kN/m${tag(l.lc)}` : undefined, up));
+      }
+    }
+    return out;
+  };
   const hint = tool === "node" ? "Tap to place a node." : tool === "member" ? (from ? `From ${from}: tap the other end (Esc to stop).` : "Tap the first node of a member.")
+    : tool === "support" ? "Pick a support type, then tap nodes." : tool === "load" ? (spec.kind === "node" ? "Tap a node to add the load." : "Tap a member to add the load.")
     : "Drag a node to move it, drag the background to pan, tap to select.";
 
   return (
@@ -144,6 +218,37 @@ export default function SaEditCanvas({ model, tool, sel, setSel, edit, live, beg
         </span>
         <span className="sa-ed-hint">{hint}</span>
       </div>
+      {tool === "support" && (
+        <div className="sa-ed-opts" aria-label="Support options">
+          <span className="sa-ed-tag">Support</span>
+          {(["fixed", "pin", "rollerY", "rollerX", "none"] as const).map((k) => (
+            <button key={k} type="button" className={`chip${supKind === k ? " on" : ""}`} onClick={() => setSupKind(k)}>{k === "none" ? "Take off" : SUPPORT_LABEL[k]}</button>
+          ))}
+        </div>
+      )}
+      {tool === "load" && (
+        <div className="sa-ed-opts" aria-label="Load options">
+          <span className="sa-ed-tag">Load</span>
+          {([["node", "At a node"], ["point", "Point on a member"], ["dist", "Distributed"]] as const).map(([k, t]) => (
+            <button key={k} type="button" className={`chip${spec.kind === k ? " on" : ""}`} onClick={() => sp({ kind: k })}>{t}</button>
+          ))}
+          <label className="sa-pair">Case <select value={spec.lc} onChange={(e) => sp({ lc: e.target.value as LoadSpec["lc"] })}>{LOAD_CASES.map((k) => <option key={k}>{k}</option>)}</select></label>
+          {spec.kind === "node" ? (<>
+            <label className="sa-pair">Fx <NumIn v={spec.Fx} set={(Fx) => sp({ Fx })} /> kN</label>
+            <label className="sa-pair">Fy <NumIn v={spec.Fy} set={(Fy) => sp({ Fy })} /> kN</label>
+            <label className="sa-pair">Mz <NumIn v={spec.Mz} set={(Mz) => sp({ Mz })} /> kN·m</label>
+          </>) : (<>
+            <label className="sa-pair">Direction <select value={spec.dir} onChange={(e) => sp({ dir: e.target.value as LoadDir })}>{(Object.keys(DIR_LABEL) as LoadDir[]).map((d) => <option key={d} value={d}>{DIR_LABEL[d]}</option>)}</select></label>
+            {spec.kind === "point" ? <label className="sa-pair">P <NumIn v={spec.P} set={(P) => sp({ P })} /> kN</label> : (<>
+              <label className="sa-pair">w start <NumIn v={spec.w1} set={(w1) => sp(spec.w1 === spec.w2 ? { w1, w2: w1 } : { w1 })} /></label>
+              <label className="sa-pair">w end <NumIn v={spec.w2} set={(w2) => sp({ w2 })} /> kN/m</label>
+              <label className="sa-pair"><input type="checkbox" checked={spec.partial} onChange={(e) => sp({ partial: e.target.checked })} /> Part of the member</label>
+              {spec.partial && <><label className="sa-pair">from <NumIn v={spec.from} set={(from) => sp({ from })} /></label><label className="sa-pair">to <NumIn v={spec.to} set={(to) => sp({ to })} /> m</label></>}
+            </>)}
+          </>)}
+          <span className="sa-ed-hint">Signs follow the axes: down and left are negative. {spec.kind === "point" ? "The load goes where you tap (snapped to the grid)." : spec.kind === "dist" && spec.partial ? "From and to are measured from the member's start node." : ""}</span>
+        </div>
+      )}
       <div ref={boxRef} className={`sa-ed-box tool-${tool}`} onPointerDown={down} onPointerMove={move} onPointerUp={up}
         onPointerCancel={() => { drag.current = null; }} onPointerLeave={() => { if (!drag.current) setHover(null); }}>
         <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Drawing canvas, ${tool} tool`}>
@@ -162,8 +267,11 @@ export default function SaEditCanvas({ model, tool, sel, setSel, edit, live, beg
           {model.supports.map((s) => {
             const n = model.nodes.find((q) => q.id === s.node); if (!n) return null;
             const x = X(n.x), y = Y(n.y);
-            return <path key={`s${s.node}`} className="sa-ed-sup" d={s.kind === "fixed" ? `M${x - 14},${y + 2}H${x + 14}V${y + 9}H${x - 14}Z` : `M${x},${y} L${x - 9},${y + 13} L${x + 9},${y + 13} Z`} />;
+            if (s.kind === "fixed") return <path key={`s${s.node}`} className="sa-ed-sup" d={`M${x - 14},${y + 2}H${x + 14}V${y + 9}H${x - 14}Z`} />;
+            if (s.kind === "rollerX") return <g key={`s${s.node}`} className="sa-ed-sup"><path d={`M${x},${y} L${x - 13},${y - 9} L${x - 13},${y + 9} Z`} /><path d={`M${x - 18},${y - 11}V${y + 11}`} /></g>;
+            return <g key={`s${s.node}`} className="sa-ed-sup"><path d={`M${x},${y} L${x - 9},${y + 13} L${x + 9},${y + 13} Z`} />{s.kind === "rollerY" && <path d={`M${x - 11},${y + 18}H${x + 11}`} />}</g>;
           })}
+          {loadGlyphs()}
           {fromNode && hover && <line className="sa-ed-rubber" x1={X(fromNode.x)} y1={Y(fromNode.y)} x2={X(hover.x)} y2={Y(hover.y)} />}
           {model.nodes.map((n) => {
             const on = (sel?.kind === "node" && sel.id === n.id) || n.id === from;
@@ -179,4 +287,11 @@ export default function SaEditCanvas({ model, tool, sel, setSel, edit, live, beg
       </div>
     </div>
   );
+}
+
+/** Number box that lets you type freely ("-", "1.", "") and reports a number on each valid edit. */
+function NumIn({ v, set }: { v: number; set: (n: number) => void }) {
+  const [t, setT] = useState(String(v));
+  useEffect(() => { if (Number(t) !== v) setT(String(v)); }, [v]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <input className="sa-num sa-ed-num" inputMode="decimal" type="text" value={t} onChange={(e) => { setT(e.target.value); const n = Number(e.target.value); if (e.target.value.trim() !== "" && Number.isFinite(n)) set(n); }} />;
 }

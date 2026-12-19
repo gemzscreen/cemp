@@ -1,6 +1,7 @@
 // v3.7.0 (SA-19): drawing on the canvas. Pure model edits used by components/SaEditCanvas.tsx, so they can be
 // checked without a browser (scripts/sa-edit-check.ts). Coordinates in metres, X right, Y up.
-import { DEFAULT_SECTION, nextMemberId, nextNodeId, removeNode, type UModel } from "./ui";
+import { DEFAULT_SECTION, nextMemberId, nextNodeId, removeNode, type LoadDir, type SupportKind, type ULoad, type UMLoad, type UModel } from "./ui";
+import type { LoadCase } from "./combos";
 
 /** Grid spacings offered on the canvas (m). */
 export const GRID_STEPS = [0.1, 0.25, 0.5, 1, 2, 5] as const;
@@ -76,4 +77,66 @@ export function undo(h: Hist, cur: UModel): { h: Hist; m: UModel } | null {
 export function redo(h: Hist, cur: UModel): { h: Hist; m: UModel } | null {
   if (!h.future.length) return null;
   return { h: { past: [...h.past, cur], future: h.future.slice(1) }, m: h.future[0] };
+}
+
+// ---- v3.8.0 (SA-20): supports and loads placed on the canvas ----
+
+/** Put a support of this kind on a node (replacing any support there), or take it off with null. */
+export function setSupport(m: UModel, node: string, kind: SupportKind | null): UModel {
+  if (!m.nodes.some((n) => n.id === node)) return m;
+  const rest = m.supports.filter((s) => s.node !== node);
+  return { ...m, supports: kind ? [...rest, { node, kind }] : rest };
+}
+
+/** Member length (m) and its start node, or null. */
+function memberLine(m: UModel, id: string) {
+  const b = m.members.find((q) => q.id === id), A = b && m.nodes.find((n) => n.id === b.a), B = b && m.nodes.find((n) => n.id === b.b);
+  if (!A || !B) return null;
+  const L = Math.hypot(B.x - A.x, B.y - A.y);
+  return L > 1e-9 ? { A, B, L } : null;
+}
+/** Distance (m) from a member's start to the foot of the perpendicular from (x, y), kept on the member. */
+export function along(m: UModel, member: string, x: number, y: number): number {
+  const g = memberLine(m, member); if (!g) return 0;
+  const t = ((x - g.A.x) * (g.B.x - g.A.x) + (y - g.A.y) * (g.B.y - g.A.y)) / (g.L * g.L);
+  return Math.max(0, Math.min(1, t)) * g.L;
+}
+export const memberLength = (m: UModel, id: string) => memberLine(m, id)?.L ?? 0;
+
+export type LoadSpec = {
+  kind: "node" | "point" | "dist"; lc: LoadCase;
+  Fx: number; Fy: number; Mz: number;                 // node load, kN and kN·m, by the axes
+  dir: LoadDir; P: number;                            // point load on a member, kN
+  w1: number; w2: number; partial: boolean; from: number; to: number; // distributed, kN/m; partial from/to in m
+};
+export const DEFAULT_LOAD: LoadSpec = { kind: "dist", lc: "D", Fx: 0, Fy: -10, Mz: 0, dir: "gY", P: -10, w1: -10, w2: -10, partial: false, from: 0, to: 1 };
+
+let seq = 0;
+const key = (p: string, m: UModel) => { let k: string; do k = `${p}${Date.now().toString(36).slice(-4)}${++seq}`; while (m.loads.some((l) => l.key === k) || m.mloads.some((l) => l.key === k)); return k; };
+const lcOf = (lc: LoadCase) => (lc === "D" ? {} : { lc });
+
+/** Add a load at a node. Refused when every component is zero. */
+export function addNodeLoad(m: UModel, node: string, s: LoadSpec): { ok: true; m: UModel; key: string } | { ok: false; reason: string } {
+  if (!m.nodes.some((n) => n.id === node)) return { ok: false, reason: "Tap a node." };
+  if (!s.Fx && !s.Fy && !s.Mz) return { ok: false, reason: "Fx, Fy and Mz are all zero." };
+  const l: ULoad = { key: key("L", m), node, Fx: s.Fx, Fy: s.Fy, Mz: s.Mz, ...lcOf(s.lc) };
+  return { ok: true, m: { ...m, loads: [...m.loads, l] }, key: l.key };
+}
+
+/** Add a point load (at the tapped spot, `at` m from the start) or a distributed load on a member. A partial
+ *  distributed load is clipped to the member; it is refused when nothing is left of it or when the load is zero. */
+export function addMemberLoad(m: UModel, member: string, s: LoadSpec, at = 0): { ok: true; m: UModel; key: string } | { ok: false; reason: string } {
+  const L = memberLength(m, member);
+  if (!L) return { ok: false, reason: "Tap a member." };
+  let l: UMLoad;
+  if (s.kind === "point") {
+    if (!s.P) return { ok: false, reason: "The point load is zero." };
+    l = { key: key("W", m), member, kind: "point", dir: s.dir, P: s.P, at: +Math.max(0, Math.min(L, at)).toFixed(4), ...lcOf(s.lc) };
+  } else {
+    if (!s.w1 && !s.w2) return { ok: false, reason: "The distributed load is zero." };
+    const from = s.partial ? Math.max(0, Math.min(L, s.from)) : 0, to = s.partial ? Math.max(0, Math.min(L, s.to)) : null;
+    if (to != null && !(to > from)) return { ok: false, reason: `The load must start before it ends, inside the member's ${L.toFixed(2)} m.` };
+    l = { key: key("W", m), member, kind: "dist", dir: s.dir, w1: s.w1, w2: s.w2, from, to: to != null && Math.abs(to - L) < 1e-9 ? null : to, ...lcOf(s.lc) };
+  }
+  return { ok: true, m: { ...m, mloads: [...m.mloads, l] }, key: l.key };
 }

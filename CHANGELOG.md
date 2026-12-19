@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.8.0: Structural Analysis, supports and loads on the canvas, SA-20 (2026-12-19)
+
+- **Support tool** (Conditions group): an options bar under the canvas toolbar with Fixed, Pinned, Roller (holds Y), Roller (holds X) and Take off. Tap a node to put that support on it; a node that already has a support gets the new one in its place.
+- **Load tool** (Conditions group): options for the kind (At a node, Point on a member, Distributed), the load case (D, L, Lr, W, E) and the values. At a node: Fx, Fy, Mz. Point on a member: direction (global Y, global X, perpendicular, along the member) and P; it goes where you tap, snapped to the grid along the member. Distributed: direction, w at start and end (trapezoidal when they differ), over the whole member or "Part of the member" from and to (m from the start node; clipped to the member).
+- Signs follow the axes as in the tables (down and left negative). Zero loads, and partial loads that end before they start, are refused with a message. Every placement is one undo step.
+- The canvas draws supports (roller lines included) and loads as arrows with their size and case; several loads on one member or node stack their labels.
+- The Supports and Loads tabs still list everything for typing exact values; the old Supports and Loads toolbar buttons that only opened those tabs are now the two tools.
+- No engine, design or calculation change. Checks: `scripts/sa-edit-check.ts` now 31 checks; the portal-combos example's loads rebuilt with the Load tool give the same reactions in all 20 combinations, and the partial UDL example rebuilt with the tool gives the same reactions. All SA checks, print check, check-content, audit and build pass. Render-checked with WeasyPrint; tapping not tried in a real browser here.
+
 ## v3.7.0: Structural Analysis, draw on the canvas, SA-19 (2026-12-19)
 
 - **Draw tools** in a new Draw group: Select (results drawing, tap to select, as before), Move, Node and Member. While Move, Node or Member is on, the drawing becomes an editing canvas with a grid (`components/SaEditCanvas.tsx`); Select or any Results button goes back to the results drawing.

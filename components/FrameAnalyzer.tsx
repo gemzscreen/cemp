@@ -315,8 +315,8 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
       { id: "sections", icon: "section", label: "Sections", on: panel && tab === "sections", onClick: () => openTab("sections") },
     ] },
     { name: "Conditions", items: [
-      { id: "supports", icon: "support", label: "Supports", on: panel && tab === "supports", onClick: () => openTab("supports") },
-      { id: "loads", icon: "load", label: "Loads", on: panel && tab === "loads", onClick: () => openTab("loads") },
+      { id: "supports", icon: "support", label: "Support", on: tool === "support", title: "Tap nodes to put supports on them (the Supports tab lists them)", onClick: () => setTool("support") },
+      { id: "loads", icon: "load", label: "Load", on: tool === "load", title: "Tap nodes or members to add loads (the Loads tab lists them)", onClick: () => setTool("load") },
       { id: "sw", icon: "sw", label: "Self-weight", on: !!model.selfWeight, title: "Include member self-weight as dead load", onClick: () => upd((m) => ({ ...m, selfWeight: !m.selfWeight })) },
     ] },
     { name: "Analyze", items: [
