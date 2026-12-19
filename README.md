@@ -107,7 +107,8 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v3.5.1 | Structural Analysis page fixes: tick boxes, Save button, file buttons; E combinations shown with cracked RC; design settings kept on save ✅ |
 | v3.6.0 | Structural Analysis editor shell (SA-18): toolbar, Model data panel with Materials and Sections tabs, status bar ✅ |
 | v3.7.0 | Structural Analysis: draw on the canvas (SA-19): snap grid, Node, Member and Move tools, zoom and pan, Undo/Redo, Delete ✅ |
-| v3.8.0 | Structural Analysis: supports and loads on the canvas (SA-20): Support and Load tools, point, trapezoidal and partial loads by case 🔄 |
+| v3.8.0 | Structural Analysis: supports and loads on the canvas (SA-20): Support and Load tools, point, trapezoidal and partial loads by case ✅ |
+| v3.9.0 | Structural Analysis: edit and save 3D models (SA-21): 2D / 3D switch, 3D tables for nodes, members, supports and loads, start from a 2D model, save to account, device or .json 🔄 |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |
