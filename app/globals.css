@@ -1278,3 +1278,17 @@ html[data-theme="dark"] .dupa tr.grand td { background: transparent; }
 .sa-ed-load path { fill: #c92a2a; }
 .sa-ed-load text, .sa-ed-lt { fill: #c92a2a; font-size: 11px; font-weight: 600; }
 .sa-ed-sup path { fill: #e6ecf3; stroke: #0a1524; stroke-width: 1.6; }
+
+/* v3.9.0 (SA-21): 2D / 3D switch and the 3D editor */
+.sa-mode { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; margin: .2rem 0 .6rem; background: var(--card); }
+.sa-mode-btn { border: 0; background: none; font: inherit; font-size: .85rem; padding: .3rem .9rem; border-radius: 999px; cursor: pointer; color: var(--muted); }
+.sa-mode-btn.on { background: var(--bar); color: #fff; font-weight: 600; }
+.sa-3ded-row { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-end; }
+.sa-3ded-btns { display: flex; flex-wrap: wrap; gap: .35rem; }
+.sa-3ded-btns label.chip { margin: 0; font-weight: 400; display: inline-flex; cursor: pointer; }
+.sa-3ded-data { margin: .6rem 0; }
+.sa-3ded-add { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .4rem 0; }
+.sa-3ded-card { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; margin: .5rem 0; }
+.sa-3ded-grid { display: flex; flex-wrap: wrap; gap: .5rem .8rem; margin: .4rem 0; }
+.sa-3ded-grid label { display: flex; flex-direction: column; font-size: .72rem; color: var(--muted); gap: .15rem; }
+.sa-tbl tr.on td { background: rgba(217, 72, 15, .06); }

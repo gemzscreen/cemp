@@ -2,6 +2,19 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.9.0: Structural Analysis, edit and save 3D models, SA-21 (2026-12-19)
+
+- **2D frame / 3D frame switch** at the top of /analysis (`components/SaWorkspace.tsx`). The choice is remembered on this device. The 2D editor stays loaded while 3D is shown, so its undo history survives a switch.
+- **3D editor** (`components/Sa3dEditor.tsx`) with tabs: Nodes (X, Y up, Z in m; rename, add, remove), Members (end nodes, section from the library, truss bar; pick a member to see or type E, G, A, Iz, Iy, J and roll), Supports (None, Fixed, Pinned, Roller holding Y, or tick any of ux, uy, uz, rx, ry, rz), Node loads (Fx, Fy, Fz in kN, Mx, My, Mz in kN·m, load case) and Member loads (uniform over the member, global or member axes, wx, wy, wz in kN/m, load case).
+- **Start from**: any built-in 3D model, "New 3D model" (a 3.5 m W10×33 column with 10 kN wind at the top) or "Copy my 2D model" (the 2D model in the plane Z = 0 with out-of-plane movement held; anything the 3D engine can't carry yet, such as a single end hinge or point loads on members, is named).
+- **Saving**: Save (account first, this device if the account can't be reached), Open saved, Download .json and Upload .json, same as 2D. 3D models use the existing `sa_models` table with their own format mark, so no database change; the 2D and 3D lists don't mix. A draft is kept on the device so a reload doesn't lose the model.
+- **Results** under the tables: the same results panel as the built-in models had (load case or NSCP combination, accidental torsion, rotating view, member forces, reactions, design and steel checks). Problems that stop a solve (no supports, zero-length member, a member to a missing node, repeated names) are listed instead.
+- **RC sections in 3D**: gross b×h, A = bh, Iz = bh³/12, Iy = hb³/12, J = βhb³ with β = 1/3 − 0.21(b/h)(1 − (b/h)⁴/12), E = 4,700√f′c (NSCP 2015 Sec. 419.2.2.1), G = E/2.4 (ν = 0.2). Uncracked; the steel checks skip RC members. Check the torsion constant against your own reference if torsion governs.
+- **Fix**: a saved 3D member load with no axes now reads back as member axes, which is what the engine uses (it would have read as global).
+- The separate "3D frames (preview)" panel is gone; its models are under Start from.
+- Checks: new `scripts/sa-3d-edit-check.ts` (50 checks: every built-in model gives the same movements and reactions after saving and after a .json round trip, bad files refused, 2D lists skip 3D rows, the new-model column matches PL³/(3EIz), RC section values, and every edit). All SA checks, print check, check-content, audit and build pass. Not tried in a real browser here.
+- Still open: drawing 3D on a canvas, undo in 3D, point and partial member loads and end hinges in 3D, 3D diagrams on members (SA-22).
+
 ## v3.8.0: Structural Analysis, supports and loads on the canvas, SA-20 (2026-12-19)
 
 - **Support tool** (Conditions group): an options bar under the canvas toolbar with Fixed, Pinned, Roller (holds Y), Roller (holds X) and Take off. Tap a node to put that support on it; a node that already has a support gets the new one in its place.
