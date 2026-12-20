@@ -51,7 +51,7 @@ for (const e of EXAMPLES) {
   ok(r2.ok && r3.ok && same(r2, r3) === 0, `${e.name}: 2D and 3D give the same reactions, movements and member forces`);
   carried++;
 }
-ok(carried >= 6, `${carried} of ${EXAMPLES.length} built-in 2D models carried into 3D`);
+ok(carried === EXAMPLES.length, `${carried} of ${EXAMPLES.length} built-in 2D models carried into 3D (v3.12.0: all, with hinges, point and partial loads and self-weight)`);
 // the 2D validation cases (lib/sa/cases.ts) the same way
 let vc = 0, vcSkip = 0;
 for (const c of SA_CASES) {
@@ -62,7 +62,7 @@ for (const c of SA_CASES) {
   ok(r2.ok && r3.ok && same(r2, r3) === 0, `validation case ${c.id}: 2D and 3D agree`);
   vc++;
 }
-ok(vc >= 8, `${vc} 2D validation cases carried into 3D (${vcSkip} use a single hinge or a point or partial load)`);
+ok(vc >= 17 && vcSkip === 0, `${vc} 2D validation cases carried into 3D, none skipped (v3.12.0)`);
 
 // 1b) the portal with dead, live and wind: combinations, each answer, envelope, steel ratios
 const pm = example("portal-combos"), pt = from2d(pm);

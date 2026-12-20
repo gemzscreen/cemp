@@ -42,7 +42,7 @@ async function main() {
   ok(rel(Math.abs(dz.vals[0]), 10000 * 3500) < 1e-9 && dz.tip[0][2] < 0, "column pushed +Z: base moment PL drawn on the −Z face");
   // stations and scaling
   const st = stations3(rg.members.M);
-  ok(st.length === 22 && st.some((q) => Math.abs(q.x - L / 2) < 1e-9) && st.every((q, i) => i === 0 || q.x >= st[i - 1].x), "21 stations plus the zero-shear point, in order along the member");
+  ok(st.length === 21 && st.some((q) => Math.abs(q.x - L / 2) < 1e-6) && st.every((q, i) => i === 0 || q.x >= st[i - 1].x), "21 stations with the zero-shear point (here on a station, so not repeated), in order along the member");
   for (const ex of EXAMPLES_3D) {
     const r = solve(ex.model);
     let worst = 0, onLine = true;

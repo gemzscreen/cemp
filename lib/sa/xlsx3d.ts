@@ -6,7 +6,7 @@
 import type ExcelJSNS from "exceljs";
 import type { Sa3Model, Sa3Ok } from "./frame3d";
 import { LOAD_CASES, comboText, type Combo, type LoadCase } from "./combos";
-import { DOFS3 } from "./edit3d";
+import { describeLoad3, DOFS3 } from "./edit3d";
 import { stations3 } from "./diagram3d";
 
 export type Sa3BookInput = {
@@ -76,10 +76,10 @@ export async function buildSa3Workbook(d: Sa3BookInput, ExcelJS: typeof ExcelJSN
   const me = wb.addWorksheet("Members", { ...page(true), views: [{ state: "frozen", ySplit: 3 }] });
   me.columns = [{ width: 9 }, { width: 7 }, { width: 7 }, { width: 16 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 7 }, { width: 7 }, { width: 10 }];
   title(me, "Members", "L is a formula from the node coordinates.");
-  head(me, 3, ["Member", "End a", "End b", "Section", "E (MPa)", "G (MPa)", "A (mm²)", "Iz (×10⁶ mm⁴)", "Iy (×10⁶ mm⁴)", "J (×10⁶ mm⁴)", "Roll (°)", "Truss", "L (m)"]);
+  head(me, 3, ["Member", "End a", "End b", "Section", "E (MPa)", "G (MPa)", "A (mm²)", "Iz (×10⁶ mm⁴)", "Iy (×10⁶ mm⁴)", "J (×10⁶ mm⁴)", "Roll (°)", "Truss or pins", "L (m)"]);
   m.members.forEach((b, i) => {
     const r = 4 + i, row = me.getRow(r), A = P.get(b.a), B = P.get(b.b);
-    row.values = [b.id, b.a, b.b, b.sec ?? "Custom", b.E, b.G, b.A, b.Iz / 1e6, b.Iy / 1e6, b.J / 1e6, b.roll ?? 0, b.truss ? "yes" : ""];
+    row.values = [b.id, b.a, b.b, b.sec ?? "Custom", b.E, b.G, b.A, b.Iz / 1e6, b.Iy / 1e6, b.J / 1e6, b.roll ?? 0, b.truss ? "truss" : [b.ra && "pin a", b.rb && "pin b"].filter(Boolean).join(", ")];
     const L = A && B ? Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) / 1000 : 0;
     row.getCell(13).value = F(`SQRT((${nc("B", `C${r}`)}-${nc("B", `B${r}`)})^2+(${nc("C", `C${r}`)}-${nc("C", `B${r}`)})^2+(${nc("D", `C${r}`)}-${nc("D", `B${r}`)})^2)`, L);
     fmt(me, r, [5, 6, 7], "#,##0"); fmt(me, r, [8, 9, 10], "0.0000"); fmt(me, r, [13], N3);
@@ -87,16 +87,20 @@ export async function buildSa3Workbook(d: Sa3BookInput, ExcelJS: typeof ExcelJSN
 
   // ---------- Loads ----------
   const lo = wb.addWorksheet("Loads", page(true));
-  lo.columns = [{ width: 7 }, { width: 10 }, ...Array.from({ length: 6 }, () => ({ width: 11 }))];
+  lo.columns = [{ width: 7 }, { width: 10 }, { width: 11 }, { width: 11 }, { width: 22 }, { width: 18 }, { width: 11 }, { width: 11 }];
   title(lo, "Loads (service level, by load case)", "Node loads along the global axes; member loads uniform over the whole member, per metre.");
   head(lo, 3, ["Case", "Node", "Fx (kN)", "Fy (kN)", "Fz (kN)", "Mx (kN·m)", "My (kN·m)", "Mz (kN·m)"]);
   let r = 4;
   for (const l of m.loads) { lo.getRow(r).values = [l.lc ?? "D", l.node, ...COMPS3.map(([k, u]) => conv(u, l[k] ?? 0))]; fmt(lo, r, [3, 4, 5, 6, 7, 8], N2); r++; }
   if (!m.loads.length) lo.getRow(r++).values = ["", "none"];
   r += 1;
-  head(lo, r++, ["Case", "Member", "Axes", "wx (kN/m)", "wy (kN/m)", "wz (kN/m)"]);
-  for (const l of ml) { lo.getRow(r).values = [l.lc ?? "D", l.member, l.axes === "global" ? "Global" : "Member", l.wx ?? 0, l.wy ?? 0, l.wz ?? 0]; fmt(lo, r, [4, 5, 6], N2); r++; }
-  if (!ml.length) lo.getRow(r++).values = ["", "none"];
+  head(lo, r++, ["Case", "Member", "Type", "Axes", "Values", "Where (m from end a)"]);
+  for (const l of ml) {
+    const b = m.members.find((x) => x.id === l.member), A = b && P.get(b.a), B = b && P.get(b.b), d = describeLoad3(l, A && B ? Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) : 0);
+    lo.getRow(r++).values = [l.lc ?? "D", l.member, d.type, l.axes === "global" ? "Global" : "Member", d.values, d.where];
+  }
+  if (m.selfWeight) lo.getRow(r++).values = ["D", "All", "Self-weight γ·A", "Global", `γ (kN/m³): ${[...new Set(m.members.map((b) => b.g ?? 77))].join(", ")}`, "whole length; truss bars half at each end"];
+  if (!ml.length && !m.selfWeight) lo.getRow(r++).values = ["", "none"];
 
   // ---------- Case reactions ----------
   const comps = m.supports.flatMap((s) => COMPS3.map(([k, u]) => ({ node: s.node, k, u })));

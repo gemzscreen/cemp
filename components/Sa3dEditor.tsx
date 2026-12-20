@@ -14,7 +14,7 @@ import {
   cloudDelete3, cloudList3, cloudSave3, deviceDelete3, deviceList3, deviceSave3, draftLoad3, draftSave3, fromFile3, toFile3, type Saved3,
 } from "@/lib/sa/store3d";
 import {
-  addMember3, addNode3, DOFS3, EMPTY3, problems3, removeMember3, removeNode3, renameNode3, sec3Props, setSupport3, SUPPORT3, supportKind3, toggleDof3,
+  addMember3, addNode3, DOFS3, EMPTY3, loadDir3, loadType3, memberLen3, problems3, removeMember3, removeNode3, renameNode3, sec3Props, setSupport3, SUPPORT3, supportKind3, toggleDof3,
 } from "@/lib/sa/edit3d";
 import { Sa3dResults } from "./Sa3dPreview";
 
@@ -155,7 +155,7 @@ export default function Sa3dEditor() {
 
         {tab === "members" && (<>
           <div className="tbl-wrap"><table className="sa-tbl">
-            <thead><tr><th>Member</th><th>End a</th><th>End b</th><th>Section</th><th>Truss bar</th><th /></tr></thead>
+            <thead><tr><th>Member</th><th>End a</th><th>End b</th><th>Section</th><th>Pinned at a</th><th>Pinned at b</th><th>Truss bar</th><th /></tr></thead>
             <tbody>{model.members.map((b) => (
               <tr key={b.id} className={selM === b.id ? "on" : undefined}>
                 <td><button type="button" className={`sa-mchip${selM === b.id ? " on" : ""}`} onClick={() => setSelM(selM === b.id ? null : b.id)}>{b.id}</button></td>
@@ -165,6 +165,8 @@ export default function Sa3dEditor() {
                   <option value="" disabled>Custom values</option>
                   {GROUPS.map((g) => <optgroup key={g} label={g}>{LIBRARY.filter((x) => x.group === g).map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</optgroup>)}
                 </select></td>
+                <td><input type="checkbox" aria-label={`${b.id} pinned at end a`} checked={!!b.ra} disabled={!!b.truss} onChange={(e) => setMem(b.id, { ra: e.target.checked || undefined })} /></td>
+                <td><input type="checkbox" aria-label={`${b.id} pinned at end b`} checked={!!b.rb} disabled={!!b.truss} onChange={(e) => setMem(b.id, { rb: e.target.checked || undefined })} /></td>
                 <td><input type="checkbox" aria-label={`${b.id} is a truss bar`} checked={!!b.truss} onChange={(e) => setMem(b.id, { truss: e.target.checked || undefined })} /></td>
                 <td><button type="button" className="sa-x" aria-label={`Remove member ${b.id}`} onClick={() => upd((m) => removeMember3(m, b.id))}>×</button></td>
               </tr>))}</tbody>
@@ -181,11 +183,13 @@ export default function Sa3dEditor() {
                 <label>Iy (×10⁶ mm⁴)<N label="Iy" v={r(sm.Iy / 1e6)} set={(v) => v > 0 && setMem(sm.id, { Iy: v * 1e6, sec: undefined })} /></label>
                 <label>J (×10⁶ mm⁴)<N label="J" v={r(sm.J / 1e6, 5)} set={(v) => v > 0 && setMem(sm.id, { J: v * 1e6, sec: undefined })} /></label>
                 <label>Roll (°)<N label="Roll" v={sm.roll ?? 0} set={(v) => setMem(sm.id, { roll: v || undefined })} /></label>
+                <label>γ (kN/m³)<N label="Unit weight" v={sm.g ?? 77} set={(v) => v > 0 && setMem(sm.id, { g: v })} /></label>
               </div>
               <p className="fine">Iz is for bending in the member&apos;s local x-y plane (local y points up for a member that isn&apos;t vertical), Iy for the x-z plane, J for torsion. Roll turns the section about its own axis. Changing a value marks the member as custom values, so the steel checks skip it.</p>
             </div>
           )}
-          <p className="fine">Picking a section fills E, G, A, Iz, Iy and J. Steel from the section tables; concrete from the gross b×h with E = 4,700√f′c (NSCP 2015 Sec. 419.2.2.1). Pick a member&apos;s name to see or change its values.</p>
+          <label className="fine sa-3ded-sw"><input type="checkbox" checked={!!model.selfWeight} onChange={(e) => upd((m) => ({ ...m, selfWeight: e.target.checked || undefined }))} /> Include self-weight as dead load (γ·A down along Y; truss bars half at each end)</label>
+          <p className="fine">Pinned at a or b frees both bending moments at that end (a hinge); torsion and axial force still pass. Picking a section fills E, G, A, Iz, Iy, J and γ. Steel from the section tables; concrete from the gross b×h with E = 4,700√f′c (NSCP 2015 Sec. 419.2.2.1). Pick a member&apos;s name to see or change its values.</p>
         </>)}
 
         {tab === "supports" && (<>
@@ -229,21 +233,42 @@ export default function Sa3dEditor() {
 
         {tab === "mloads" && (<>
           <div className="tbl-wrap"><table className="sa-tbl">
-            <thead><tr><th>Member</th><th>Axes</th><th>wx (kN/m)</th><th>wy (kN/m)</th><th>wz (kN/m)</th><th>Case</th><th /></tr></thead>
+            <thead><tr><th>Member</th><th>Type</th><th>Axes</th><th>Direction</th><th>Value</th><th>Where (m from end a)</th><th>Case</th><th /></tr></thead>
             <tbody>{ml.map((l, i) => {
               const set = (p: Partial<typeof l>) => upd((m) => ({ ...m, memberLoads: (m.memberLoads ?? []).map((q, j) => (j === i ? { ...q, ...p } : q)) }));
+              const swap = (q: typeof l) => upd((m) => ({ ...m, memberLoads: (m.memberLoads ?? []).map((x, j) => (j === i ? q : x)) }));
+              const type = loadType3(l), d = loadDir3(l), L = memberLen3(model, l.member), base = { member: l.member, axes: l.axes, lc: l.lc };
               return (
                 <tr key={i}>
                   <td><select aria-label={`Member of load ${i + 1}`} value={l.member} onChange={(e) => set({ member: e.target.value })}>{model.members.map((b) => <option key={b.id} value={b.id}>{b.id}</option>)}</select></td>
+                  <td><select aria-label={`Type of load ${i + 1}`} value={type} onChange={(e) => {
+                    const t = e.target.value;
+                    if (t === "point") swap({ ...base, kind: "point", at: r(L / 2, 0), [`P${d}`]: -10000 });
+                    else if (t === "partial") swap({ ...base, from: 0, to: r(L / 2, 0), [`w${d}`]: -10, [`w${d}2`]: -10 });
+                    else swap({ ...base, [`w${d}`]: -10 });
+                  }}><option value="uniform">Uniform, whole member</option><option value="partial">Partial or varying</option><option value="point">Point</option></select></td>
                   <td><select aria-label={`Axes of load ${i + 1}`} value={l.axes ?? "local"} onChange={(e) => set({ axes: e.target.value as "local" | "global" })}><option value="global">Global X, Y, Z</option><option value="local">Member x, y, z</option></select></td>
-                  {(["wx", "wy", "wz"] as const).map((k) => <td key={k}><N label={`${k} of load ${i + 1} in kN/m`} v={r(l[k] ?? 0)} set={(v) => set({ [k]: v })} /></td>)}
+                  {type === "uniform" ? (<>
+                    <td className="fine">wx, wy, wz</td>
+                    <td>{(["wx", "wy", "wz"] as const).map((k) => <N key={k} w="4rem" label={`${k} of load ${i + 1} in kN/m`} v={r(l[k] ?? 0)} set={(v) => set({ [k]: v })} />)} <span className="fine">kN/m</span></td>
+                    <td className="fine">whole length</td>
+                  </>) : (<>
+                    <td><select aria-label={`Direction of load ${i + 1}`} value={d} onChange={(e) => { const n = e.target.value as "x" | "y" | "z"; const q: Record<string, unknown> = { ...l }; for (const k of ["x", "y", "z"]) { delete q[`w${k}`]; delete q[`w${k}2`]; delete q[`P${k}`]; }
+                      if (type === "point") q[`P${n}`] = l[`P${d}`] ?? 0; else { q[`w${n}`] = l[`w${d}`] ?? 0; q[`w${n}2`] = l[`w${d}2`] ?? l[`w${d}`] ?? 0; } swap(q as typeof l); }}>
+                      {(["x", "y", "z"] as const).map((k) => <option key={k} value={k}>{l.axes === "global" ? k.toUpperCase() : k}</option>)}</select></td>
+                    {type === "point"
+                      ? (<><td><N w="4.5rem" label={`P of load ${i + 1} in kN`} v={r((l[`P${d}`] ?? 0) / 1000)} set={(v) => set({ [`P${d}`]: v * 1000 })} /> <span className="fine">kN</span></td>
+                        <td>at <N w="4rem" label={`Position of load ${i + 1} in m`} v={r((l.at ?? 0) / 1000)} set={(v) => set({ at: v * 1000 })} /></td></>)
+                      : (<><td><N w="4rem" label={`w at start of load ${i + 1} in kN/m`} v={r(l[`w${d}`] ?? 0)} set={(v) => set({ [`w${d}`]: v })} /> → <N w="4rem" label={`w at end of load ${i + 1} in kN/m`} v={r(l[`w${d}2`] ?? l[`w${d}`] ?? 0)} set={(v) => set({ [`w${d}2`]: v })} /> <span className="fine">kN/m</span></td>
+                        <td><N w="4rem" label={`Start of load ${i + 1} in m`} v={r((l.from ?? 0) / 1000)} set={(v) => set({ from: v * 1000 })} /> to <N w="4rem" label={`End of load ${i + 1} in m`} v={r((l.to ?? L) / 1000)} set={(v) => set({ to: v * 1000 })} /></td></>)}
+                  </>)}
                   <td><Case label={`Case of member load ${i + 1}`} v={l.lc} set={(c) => set({ lc: c })} /></td>
                   <td><button type="button" className="sa-x" aria-label={`Remove member load ${i + 1}`} onClick={() => upd((m) => ({ ...m, memberLoads: (m.memberLoads ?? []).filter((_, j) => j !== i) }))}>×</button></td>
                 </tr>);
             })}</tbody>
           </table></div>
           <button type="button" className="chip" disabled={!model.members.length} onClick={() => upd((m) => ({ ...m, memberLoads: [...(m.memberLoads ?? []), { member: m.members[m.members.length - 1].id, axes: "global", wy: -10, lc: "D" }] }))}>Add member load</button>
-          <p className="fine">Uniform over the whole member. Global wy −10 is 10 kN/m downwards. Point and partial loads on members are 2D only for now.</p>
+          <p className="fine">Per metre of member length. Global wy −10 is 10 kN/m downwards. A partial load runs from its start to its end point, measured from end a, and varies straight from its start value to its end value. A point load acts at its distance from end a.</p>
         </>)}
       </div>
 

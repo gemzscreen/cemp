@@ -1306,3 +1306,6 @@ html[data-theme="dark"] .dupa tr.grand td { background: transparent; }
   body > .sa3-print { display: block; }
   .sa-calc .sa-3dv-svg.print { border: 0; background: none; max-width: none; aspect-ratio: auto; }
 }
+
+/* v3.12.0 (SA-24) */
+.sa-3ded-sw { display: flex; align-items: center; gap: .4rem; margin: .5rem 0 0; }

@@ -49,6 +49,27 @@ function steelBuilding(): Sa3Model {
   return m;
 }
 
+/** v3.12.0 (SA-24): a one-bay steel frame whose beams are pinned at both ends (simple beam-to-column connections),
+ *  with self-weight, a point load, a partial load and a triangular load, so every new load and the pins show. The
+ *  columns are fixed at the base and carry the sway. */
+function pinnedFrame(): Sa3Model {
+  const col = member3Props("W10x33")!, bm = member3Props("W12x35")!, h = 3500, sx = 6000, sz = 5000;
+  const corners = [[0, 0], [sx, 0], [sx, sz], [0, sz]], m: Sa3Model = { nodes: [], members: [], supports: [], loads: [], memberLoads: [], selfWeight: true };
+  corners.forEach(([x, z], i) => {
+    m.nodes.push({ id: `B${i + 1}`, x, y: 0, z }, { id: `T${i + 1}`, x, y: h, z });
+    m.supports.push({ node: `B${i + 1}`, ...fixed });
+    m.members.push({ id: `C${i + 1}`, a: `B${i + 1}`, b: `T${i + 1}`, ...col, g: 77 });
+  });
+  [[1, 2], [2, 3], [4, 3], [1, 4]].forEach(([a, b], i) => m.members.push({ id: `G${i + 1}`, a: `T${a}`, b: `T${b}`, ...bm, g: 77, ra: true, rb: true, lb: 1500 }));
+  m.memberLoads!.push(
+    { member: "G1", axes: "global", kind: "point", at: 2000, Py: -40000, lc: "L" },
+    { member: "G3", axes: "global", from: 1000, to: 4500, wy: -12, wy2: -12, lc: "D" },
+    { member: "G2", axes: "global", from: 0, to: 5000, wy: 0, wy2: -15, lc: "L" },
+  );
+  m.loads.push({ node: "T1", Fx: 8000, lc: "W" }, { node: "T4", Fx: 8000, lc: "W" });
+  return m;
+}
+
 export const EXAMPLES_3D: { key: string; name: string; note: string; model: Sa3Model }[] = [
   { key: "grillage", name: "L-shaped balcony beam", note: "A cantilever bent in plan carries 8 kN at its tip: the first leg bends and twists.",
     model: { nodes: [{ id: "O", x: 0, y: 0, z: 0 }, { id: "C", x: 3000, y: 0, z: 0 }, { id: "T", x: 3000, y: 0, z: 2000 }],
@@ -58,5 +79,6 @@ export const EXAMPLES_3D: { key: string; name: string; note: string; model: Sa3M
       members: [0, 1, 2].map((i) => ({ id: `Leg${i + 1}`, a: `B${i + 1}`, b: "Top", E, G, A: 1200, Iy: 1, Iz: 1, J: 1, truss: true })),
       supports: [0, 1, 2].map((i) => ({ node: `B${i + 1}`, ux: true, uy: true, uz: true })), loads: [{ node: "Top", Fx: 3000, Fy: -20000, Fz: 1500 }] } },
   { key: "frame", name: "2 × 2 bay, 3-storey space frame", note: "Fixed bases, beams carrying uniform loads, wind in X and Z at each floor.", model: spaceFrame(2, 3) },
+  { key: "pinned", name: "One-bay frame, pinned beams, point and partial loads", note: "Beams pinned at both ends (simple connections) with self-weight, a 40 kN point load, a partial load and a triangular load; fixed columns take the wind.", model: pinnedFrame() },
   { key: "steel", name: "Steel building, 2 × 1 bays, 2 storeys (design)", note: "W10x33 columns and W12x35 beams with dead, live, roof live, wind in X and earthquake in Z: pick a combination or the envelope, and see the steel checks about both axes.", model: steelBuilding() },
 ];

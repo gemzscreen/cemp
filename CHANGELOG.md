@@ -2,6 +2,18 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.12.0: Structural Analysis, loads, pins and self-weight in 3D, SA-24 (2026-12-20)
+
+- **Point loads on 3D members** anywhere along the member (`at`, from end a), in member or global axes. Fixed-end forces: axial P·b/L and P·a/L; across, P·b²(3a + b)/L³ and P·a²(a + 3b)/L³, end moments P·a·b²/L² and P·a²·b/L².
+- **Partial and varying (trapezoidal) distributed loads**: from, to, and a value at each end. Fixed-end forces by 3-point Gauss over the loaded length, exact for a linear load on the cubic beam shape functions. Forces along the member are found by integrating the loads up to each point, with both faces of a point load (the shear jump) and the zero-shear points between loads, so peaks are exact, not just at stations.
+- **Pinned ends**: Pinned at a / Pinned at b on a member release both bending moments there (static condensation of the member; torsion and axial force still pass), like a simple beam-to-column connection. A node where only pinned members or truss bars meet has its rotation held automatically, and a moment put on such a node is refused in plain words.
+- **Self-weight in 3D** as dead load D: γ·A per metre down along Y, γ from each member's section (steel 77, concrete 23.6 kN/m³, NSCP 2015 Table 204-1) or typed in the member card. Truss bars take it half at each end node. It's factored with D in every combination.
+- **Copy my 2D model** now carries hinges, point loads, partial and varying loads and self-weight, so the 3D answers match 2D. All 10 built-in 2D models and all 17 2D validation cases now match 2D.
+- **3D editor**: member loads have a Type (Uniform, whole member; Partial or varying; Point) with one direction, a start and end value or P, and where it acts in m from end a. Members have Pinned at a and Pinned at b ticks, a self-weight tick, and γ in the member card. Saving, the calc sheet and Excel carry all of this.
+- **New built-in 3D model**: one bay with beams pinned at both ends, self-weight, a 40 kN point load, a partial load and a triangular load.
+- Checks: new `scripts/sa-3d-loads-check.ts` (28 checks). It covers point load reactions, Pab/L, the deflection Pa²b²/(3EIL), the shear jump and fixed-end moments; the partial load peak at zero shear; the triangular load (wL/6, wL/3, wL²/(9√3), fixed ends wL²/30 and wL²/20); pins (simple beam, propped cantilever 3wL/8, 3EI/L); self-weight on a beam and a truss; factoring by case; saving; and editor helpers. `scripts/sa-3d-design-check.ts` now requires every 2D example and validation case to match 2D. A 3D sheet for the new model was added to the print check. All SA checks, check-content, audit and build pass. Not tried in a real browser here.
+- Still open (next phase): drawing on the 3D view (SA-25), undo and quick setup in 3D (SA-26).
+
 ## v3.11.0: Sign in with Google, SA-23 (2026-12-20)
 
 - **Continue with Google** on the sign-in page, above email and password, with an "or with your email" divider. It asks Google to show the account picker, so someone with several Google accounts can pick the invited one. After Google it returns through `/auth/callback` and on to the page the person was going to.

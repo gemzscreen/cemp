@@ -5,7 +5,7 @@
 // (P-Δ) effect is not in them (the 2D page checks steel with the Direct Analysis Method).
 // from2d() builds a 2D model in 3D, so scripts/sa-3d-design-check.ts can show that both paths give the same answers.
 import { combosForCases, DEFAULT_DESIGN, type Combo, type DesignOpts, type Factors, type LoadCase } from "./combos";
-import { analyse3, FORCE3, stationAt3, type Sa3Load, type Sa3Member, type Sa3MemberForces, type Sa3MemberLoad, type Sa3Model, type Sa3Node, type Sa3Result, type Sa3Support } from "./frame3d";
+import { analyse3, FORCE3, stationAt3, withSelfWeight3, type Sa3Load, type Sa3Member, type Sa3MemberForces, type Sa3MemberLoad, type Sa3Model, type Sa3Node, type Sa3Result, type Sa3Support } from "./frame3d";
 import { checkSteel, freeEnds, steelProps, type Demand, type Lengths, type SteelGrade, type SteelProps } from "./steel";
 import { DEFAULT_GAMMA, type UModel } from "./ui";
 
@@ -15,13 +15,15 @@ import { DEFAULT_GAMMA, type UModel } from "./ui";
 export function cases3(m: Sa3Model): Set<LoadCase> {
   const s = new Set<LoadCase>();
   for (const l of m.loads) if (l.Fx || l.Fy || l.Fz || l.Mx || l.My || l.Mz) s.add(l.lc ?? "D");
-  for (const l of m.memberLoads ?? []) if (l.wx || l.wy || l.wz) s.add(l.lc ?? "D");
+  for (const l of m.memberLoads ?? []) if (l.wx || l.wy || l.wz || l.wx2 || l.wy2 || l.wz2 || l.Px || l.Py || l.Pz) s.add(l.lc ?? "D");
+  if (m.selfWeight && m.members.length) s.add("D"); // v3.12.0
   return s;
 }
 export const combos3 = (m: Sa3Model, o: DesignOpts = DEFAULT_DESIGN): Combo[] => combosForCases(cases3(m), o);
 
 /** The model with every load multiplied by its case's factor; loads whose factor is 0 or missing are left out. */
-export function factor3(m: Sa3Model, f: Factors): Sa3Model {
+export function factor3(m0: Sa3Model, f: Factors): Sa3Model {
+  const m = withSelfWeight3(m0); // v3.12.0: self-weight is dead load, factored with D
   const k = (lc?: LoadCase) => f[lc ?? "D"] ?? 0;
   const scale = <T extends object>(o: T, keys: readonly string[], c: number): T => {
     const r = { ...o } as Record<string, unknown>;
@@ -31,7 +33,7 @@ export function factor3(m: Sa3Model, f: Factors): Sa3Model {
   return {
     ...m,
     loads: m.loads.filter((l) => k(l.lc)).map((l) => scale(l, FORCE3, k(l.lc))),
-    memberLoads: (m.memberLoads ?? []).filter((l) => k(l.lc)).map((l) => scale(l, ["wx", "wy", "wz"], k(l.lc))),
+    memberLoads: (m.memberLoads ?? []).filter((l) => k(l.lc)).map((l) => scale(l, ["wx", "wy", "wz", "wx2", "wy2", "wz2", "Px", "Py", "Pz"], k(l.lc))),
   };
 }
 
@@ -196,21 +198,17 @@ const SUP2: Record<string, Omit<Sa3Support, "node">> = {
 };
 
 /** A 2D editor model as a 3D model in the plane Z = 0, with the out-of-plane movements (uz, rx, ry) held at every node.
- *  A member hinged at both ends with no load along it becomes a truss bar. `unsupported` lists what the 3D engine
- *  can't carry yet (a single end hinge, point and partial member loads); when it isn't
- *  empty, the 3D answers won't match the 2D ones. */
+ *  v3.12.0 (SA-24): everything carries over: end hinges (pins), point loads, partial and trapezoidal loads and
+ *  self-weight, so the 3D answers match the 2D ones. `unsupported` stays for anything that can't (now nothing). */
 export function from2d(m: UModel): { model: Sa3Model; unsupported: string[] } {
   const unsupported: string[] = [], P = new Map(m.nodes.map((n) => [n.id, n]));
   const members: Sa3Member[] = m.members.map((b) => {
     const A = P.get(b.a)!, B = P.get(b.b)!, cx = B.x - A.x;
-    // hinged at both ends with no load along it: a truss bar, which the 3D engine has; one hinge it can't carry yet
-    const truss = b.ra && b.rb && !m.mloads.some((l) => l.member === b.id) && !m.selfWeight;
-    if ((b.ra || b.rb) && !truss) unsupported.push(`Member ${b.id} has an end hinge`);
     const st = b.sec ? steelProps(b.sec, m.design?.wGrade) : null, I = b.I * 1e6;
     return {
       id: b.id, a: b.a, b: b.b, E: b.E, G: b.E / 2.6, A: b.A, Iz: I, Iy: st?.Iy ?? I, J: st?.J ?? 2 * I,
       // 2D local y is local x turned 90° anticlockwise; the 3D rule points y up, so members drawn leftwards turn 180°
-      ...(cx < -1e-9 ? { roll: 180 } : {}), ...(truss ? { truss: true } : {}),
+      ...(cx < -1e-9 ? { roll: 180 } : {}), ...(b.ra ? { ra: true } : {}), ...(b.rb ? { rb: true } : {}), g: b.g ?? DEFAULT_GAMMA,
       ...(b.sec ? { sec: b.sec } : {}), ...(b.kx != null ? { kx: b.kx } : {}), ...(b.ly ? { ly: b.ly * 1000 } : {}), ...(b.lb ? { lb: b.lb * 1000 } : {}),
     };
   });
@@ -220,19 +218,17 @@ export function from2d(m: UModel): { model: Sa3Model; unsupported: string[] } {
   for (const l of m.mloads) {
     const b = m.members.find((x) => x.id === l.member);
     if (!b) continue;
-    const A = P.get(b.a)!, B = P.get(b.b)!, L = Math.hypot(B.x - A.x, B.y - A.y);
-    if (l.kind === "point") { unsupported.push(`Point load ${l.key} on member ${l.member}`); continue; }
-    if (l.from > 1e-9 || (l.to != null && l.to < L - 1e-9) || l.w1 !== l.w2) { unsupported.push(`Partial or varying load ${l.key} on member ${l.member}`); continue; }
-    const axes = l.dir === "gX" || l.dir === "gY" ? "global" : "local", isX = l.dir === "gX" || l.dir === "lx";
-    memberLoads.push({ member: l.member, axes, ...(isX ? { wx: l.w1 } : { wy: l.w1 }), lc: l.lc ?? "D" });
+    const axes = l.dir === "gX" || l.dir === "gY" ? "global" as const : "local" as const, isX = l.dir === "gX" || l.dir === "lx";
+    if (l.kind === "point") { memberLoads.push({ member: l.member, axes, kind: "point", at: l.at * 1000, ...(isX ? { Px: l.P * 1000 } : { Py: l.P * 1000 }), lc: l.lc ?? "D" }); continue; }
+    memberLoads.push({ member: l.member, axes, from: l.from * 1000, ...(l.to == null ? {} : { to: l.to * 1000 }),
+      ...(isX ? { wx: l.w1, wx2: l.w2 } : { wy: l.w1, wy2: l.w2 }), lc: l.lc ?? "D" });
   }
-  if (m.selfWeight) for (const b of m.members) memberLoads.push({ member: b.id, axes: "global", wy: -(b.g ?? DEFAULT_GAMMA) * b.A * 1e-6, lc: "D" });
   return {
     model: {
       nodes: m.nodes.map((n) => ({ id: n.id, x: n.x * 1000, y: n.y * 1000, z: 0 })),
       members, supports,
       loads: m.loads.map((l) => ({ node: l.node, Fx: l.Fx * 1000, Fy: l.Fy * 1000, Mz: l.Mz * 1e6, lc: l.lc ?? "D" })),
-      memberLoads,
+      memberLoads, ...(m.selfWeight ? { selfWeight: true } : {}),
     },
     unsupported,
   };
