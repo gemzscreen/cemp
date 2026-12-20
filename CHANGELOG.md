@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.14.0: Structural Analysis, undo and quick setup in 3D, SA-26 (2026-12-20)
+
+- **Undo and Redo in the 3D editor**: buttons beside Save, and Ctrl+Z (Cmd+Z), Ctrl+Y or Ctrl+Shift+Z when you're not typing in a box. Up to 100 steps. Every tap on the 3D view is one step, and a drag with Move is one step however far it goes. Copy floor up, Make the frame, Start from and opening a model are each one step, so Undo brings the old model back. Typing in a table is grouped: edits less than 0.7 s apart are one step, as in the 2D editor. The 2D editor's history code (`lib/sa/edit.ts`) is now shared by both.
+- **Support tool** on the 3D view: pick Fixed, Pinned, Roller (holds Y) or None, then tap a node.
+- **Load tool** on the 3D view: pick a global direction (X, Y up, or Z), a value and a load case, then tap a node for a force in kN, or a member for a uniform load in kN/m over its whole length. Node loads are drawn as arrows, or a ring when the force points along your line of sight, and loaded members as dashed lines. Partial, varying and point member loads are still set in the Member loads table.
+- **Make a grid frame** (new panel in the 3D editor, `lib/sa/grid3d.ts`): bays along X and Z and storey heights in m, typed as "6, 6, 4.5" or "3 x 6"; column and beam sections from the library; fixed or pinned bases; beam line loads for floors (D, L) and the roof (D, Lr) in kN/m; wind along X per floor in kN, shared equally by that floor's nodes; and self-weight. Grid lines are lettered along X and numbered along Z, with the level after the dash (A1-0 is a base), as in the built-in models. Up to 12 bays each way, 20 storeys and 2,000 nodes. The beam loads are the line loads you work out from your floor loads and tributary widths; the maker doesn't spread area loads.
+- No engine change. Checks: new `scripts/sa-3d-undo-check.ts` (40 checks). They cover undo and redo on 3D models, back to the exact starting model; the 100-step limit; tapped node and member loads, including a 4 kN/m load on a 3.5 m cantilever column (base shear wL = 14 kN, base moment wL²/2 = 24.5 kN·m); the Support tool; reading typed spans; the grid frame's counts, names, sections and loads; Σ vertical reactions equal to the total D, L and Lr loads, self-weight included; wind; symmetry; pinned bases; refusals; and the grid frame giving exactly the built-in steel building's reactions under the same dead load. All SA checks, print check, check-content, audit and build pass. Not tried in a real browser here.
+- This finishes the 3D phase (SA-24 to SA-26). Not in it: P-Δ, modal and seismic in 3D.
+
 ## v3.13.0: Structural Analysis, draw on the 3D view, SA-25 (2026-12-20)
 
 - **Draw on the 3D view** (new panel in the 3D editor, `components/Sa3dDrawCanvas.tsx`): pick a working plane (Floor at level Y, Wall at Z, the X-Y plane, or Wall at X, the Z-Y plane), its coordinate (or a level from the model), and a snap grid of 0.25 to 3 m. The grid is drawn on the plane, and nodes and members on the plane are drawn darker.

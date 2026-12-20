@@ -3,7 +3,8 @@
 // nodes, members, supports and loads in tables, save to the account, this device or a .json file, and see the
 // results below (the same results panel as the built-in previews). The model is kept in the engine's units (N, mm,
 // MPa) and shown in site units: m, kN, kN·m, kN/m (= N/mm), E in MPa, A in mm², I and J in ×10⁶ mm⁴.
-import { useEffect, useMemo, useState } from "react";
+// v3.14.0 (SA-26): undo and redo (buttons, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z), and the grid-frame maker.
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Sa3Model } from "@/lib/sa/frame3d";
 import { CASE_LABEL, LOAD_CASES, type LoadCase } from "@/lib/sa/combos";
 import { from2d } from "@/lib/sa/design3d";
@@ -19,6 +20,8 @@ import {
 import { Sa3dResults } from "./Sa3dPreview";
 import Sa3dDrawCanvas from "./Sa3dDrawCanvas";
 import { copyFloorUp, levels3 } from "@/lib/sa/draw3d";
+import { redo, remember, undo, type Hist } from "@/lib/sa/edit";
+import { GRID_DEFAULT, gridFrame, gridProblems, gridSummary, parseSpans, type GridSpec } from "@/lib/sa/grid3d";
 
 const TABS = ["nodes", "members", "supports", "loads", "mloads"] as const;
 type Tab = (typeof TABS)[number];
@@ -46,8 +49,33 @@ export default function Sa3dEditor() {
   useEffect(() => { if (!ready) return; const t = setTimeout(() => draftSave3(name, model), 400); return () => clearTimeout(t); }, [model, name, ready]);
 
   const probs = useMemo(() => problems3(model), [model]);
-  const upd = (f: (m: Sa3Model) => Sa3Model) => setModel(f);
-  const fresh = (m: Sa3Model, nm: string, note: string) => { setModel(m); setName(nm); setCurrent(null); setSelM(null); setOpenList(null); setMsg(note); };
+  // Every edit goes through the undo history, as in the 2D editor. Typing in a table is grouped: edits less than 0.7 s
+  // apart are one undo step. Taps on the 3D view, Copy floor up, the grid-frame maker, opening and Start from are
+  // always a step of their own; a drag with Move is one step.
+  const [hist, setHist] = useState<Hist<Sa3Model>>({ past: [], future: [] });
+  const modelRef = useRef(model); modelRef.current = model;
+  const lastPush = useRef(0);
+  const pushHist = (force = false) => {
+    const now = Date.now();
+    if (force || now - lastPush.current > 700) { const cur = modelRef.current; setHist((h) => remember(h, cur)); }
+    lastPush.current = force ? 0 : now;
+  };
+  const upd = (f: (m: Sa3Model) => Sa3Model) => { pushHist(); setModel(f); };
+  const edit = (f: (m: Sa3Model) => Sa3Model) => { pushHist(true); setModel(f); };
+  const live = (f: (m: Sa3Model) => Sa3Model) => setModel(f);
+  const doUndo = () => { const x = undo(hist, modelRef.current); if (x) { setHist(x.h); setModel(x.m); lastPush.current = 0; setMsg(`Undone. ${x.h.past.length ? `${x.h.past.length} more step${x.h.past.length > 1 ? "s" : ""} back.` : "That was the first step."}`); } };
+  const doRedo = () => { const x = redo(hist, modelRef.current); if (x) { setHist(x.h); setModel(x.m); lastPush.current = 0; setMsg("Redone."); } };
+  useEffect(() => { // Ctrl/Cmd+Z undo, Ctrl+Y or Ctrl+Shift+Z redo; not while typing, where the box keeps its own undo
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest("input, textarea, select") || t.isContentEditable)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); doUndo(); }
+      else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); doRedo(); }
+    };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  });
+  const fresh = (m: Sa3Model, nm: string, note: string) => { edit(() => m); setName(nm); setCurrent(null); setSelM(null); setOpenList(null); setMsg(note); };
 
   const startFrom = (k: string) => {
     if (!k) return;
@@ -112,6 +140,8 @@ export default function Sa3dEditor() {
           </select></label>
         </div>
         <div className="sa-3ded-btns">
+          <button type="button" className="chip" disabled={!hist.past.length} title="Undo (Ctrl+Z)" onClick={doUndo}>Undo</button>
+          <button type="button" className="chip" disabled={!hist.future.length} title="Redo (Ctrl+Y)" onClick={doRedo}>Redo</button>
           <button type="button" className="chip" onClick={save}>Save</button>
           <button type="button" className={`chip${openList ? " on" : ""}`} onClick={showOpen}>Open saved…</button>
           <button type="button" className="chip" onClick={download}>Download .json</button>
@@ -134,8 +164,13 @@ export default function Sa3dEditor() {
 
       <details className="panel sa3-draw-panel" open>
         <summary className="sa-h3">Draw on the 3D view</summary>
-        <Sa3dDrawCanvas model={model} edit={upd} say={setMsg} />
-        <CopyFloor model={model} apply={(m, note) => { upd(() => m); setMsg(note); }} />
+        <Sa3dDrawCanvas model={model} edit={edit} live={live} say={setMsg} />
+        <CopyFloor model={model} apply={(m, note) => { edit(() => m); setMsg(note); }} />
+      </details>
+
+      <details className="panel sa3-grid-panel">
+        <summary className="sa-h3">Make a grid frame</summary>
+        <GridMaker make={(m, note) => { if (!window.confirm("Replace the model you're editing with this grid frame? You can undo it.")) return; edit(() => m); setSelM(null); setCurrent(null); setMsg(note); }} />
       </details>
 
       <div className="panel sa-3ded-data">
@@ -320,3 +355,41 @@ function CopyFloor({ model, apply }: { model: Sa3Model; apply: (m: Sa3Model, not
   );
 }
 
+
+/** v3.14.0 (SA-26): the grid-frame maker. Bays and storeys as lists in metres ("6, 6, 4.5" or "3 x 6"), sections from
+ *  the library, base supports, beam loads by case and an optional wind load per floor. Builds with lib/sa/grid3d.ts. */
+function GridMaker({ make }: { make: (m: Sa3Model, note: string) => void }) {
+  const d = GRID_DEFAULT, mm = (v: number[]) => v.map((x) => x / 1000).join(", ");
+  const [tx, setTx] = useState(mm(d.x)), [tz, setTz] = useState(mm(d.z)), [th, setTh] = useState(mm(d.h));
+  const [g, setG] = useState<GridSpec>(d);
+  const x = parseSpans(tx), z = parseSpans(tz), h = parseSpans(th);
+  const spec: GridSpec = { ...g, x: x ?? [], z: z ?? [], h: h ?? [] };
+  const bad = [...(!x ? ["Write the X bays as spans in m, like 6, 6, 4.5 or 3 x 6."] : []), ...(!z ? ["Write the Z bays as spans in m."] : []), ...(!h ? ["Write the storey heights in m, bottom first."] : []),
+    ...(x && z && h ? gridProblems(spec) : [])];
+  const set = (p: Partial<GridSpec>) => setG((q) => ({ ...q, ...p }));
+  const secSel = (v: string, on: (k: string) => void, label: string) => (
+    <select className="sa-sec" aria-label={label} value={v} onChange={(e) => on(e.target.value)}>
+      {GROUPS.map((gr) => <optgroup key={gr} label={gr}>{LIBRARY.filter((q) => q.group === gr).map((q) => <option key={q.key} value={q.key}>{q.name}</option>)}</optgroup>)}
+    </select>);
+  return (
+    <div className="sa3-grid">
+      <div className="sa-3ded-grid">
+        <label>Bays along X (m)<input value={tx} onChange={(e) => setTx(e.target.value)} placeholder="6, 6" /></label>
+        <label>Bays along Z (m)<input value={tz} onChange={(e) => setTz(e.target.value)} placeholder="5" /></label>
+        <label>Storey heights (m)<input value={th} onChange={(e) => setTh(e.target.value)} placeholder="3.5, 3.5" /></label>
+        <label>Columns{secSel(g.col, (k) => set({ col: k }), "Column section")}</label>
+        <label>Beams{secSel(g.beam, (k) => set({ beam: k }), "Beam section")}</label>
+        <label>Bases<select value={g.base} onChange={(e) => set({ base: e.target.value as GridSpec["base"] })}><option value="fixed">Fixed</option><option value="pinned">Pinned</option></select></label>
+        <label>Floor beams D (kN/m)<N label="Floor beam dead load" v={g.floorD} set={(v) => set({ floorD: v })} /></label>
+        <label>Floor beams L (kN/m)<N label="Floor beam live load" v={g.floorL} set={(v) => set({ floorL: v })} /></label>
+        <label>Roof beams D (kN/m)<N label="Roof beam dead load" v={g.roofD} set={(v) => set({ roofD: v })} /></label>
+        <label>Roof beams Lr (kN/m)<N label="Roof beam live load" v={g.roofLr} set={(v) => set({ roofLr: v })} /></label>
+        <label>Wind along X per floor (kN)<N label="Wind per floor" v={g.windX} set={(v) => set({ windX: v })} /></label>
+      </div>
+      <label className="fine sa-3ded-sw"><input type="checkbox" checked={g.selfWeight} onChange={(e) => set({ selfWeight: e.target.checked })} /> Include self-weight as dead load</label>
+      {bad.length > 0 && <ul className="fine err">{bad.map((b) => <li key={b}>{b}</li>)}</ul>}
+      <button type="button" className="chip" disabled={bad.length > 0} onClick={() => { const m = gridFrame(spec); make(m, gridSummary(spec, m)); }}>Make the frame</button>
+      <p className="fine">Beam loads are line loads you work out from your floor loads and tributary widths; they go on every beam, both ways. Wind is shared equally by the nodes of each floor. Grid lines are lettered along X and numbered along Z, with the level after the dash (A1-0 is a base). Making a frame replaces the model; Undo brings the old one back.</p>
+    </div>
+  );
+}
