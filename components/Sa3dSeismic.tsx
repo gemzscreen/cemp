@@ -7,7 +7,7 @@
 import { useMemo } from "react";
 import type { Sa3Model } from "@/lib/sa/frame3d";
 import { modal3 } from "@/lib/sa/modal3d";
-import { drift3, rsa3, seismic3, withSeismic3, withoutSeismic3, type SeisDir } from "@/lib/sa/seismic3d";
+import { drift3, orthogonal3, rsa3, seismic3, withSeismic3, withoutSeismic3, type SeisDir } from "@/lib/sa/seismic3d";
 import { IMPORTANCE, SOILS, SOIL_LABEL, SYSTEMS, type SeisOpts, type Soil, type Source } from "@/lib/sa/seismic";
 import type { Seis3Ui } from "@/lib/sa/panels";
 import { DriftTable, SeisTable, seisSteps } from "./SaSeismic";
@@ -29,8 +29,11 @@ export default function Sa3dSeismic({ model, edit, say, ui, setUi }: { model: Sa
   const dyn = useMemo(() => (showSeis && proc === "rsa" ? rsa3(clean, o, dir, frac) : null), [showSeis, proc, clean, o, dir, frac]);
   const res = proc === "rsa" ? dyn : stat;
   const drift = useMemo(() => { if (!res?.ok) return null; const d = drift3(clean, res); return d.ok ? d.rows : null; }, [res, clean]);
-  const mine = model.loads.filter((l) => l.src === "eq"), applied = !!res?.ok && mine.length === res.loads.length
-    && res.loads.every((l) => mine.some((x) => x.node === l.node && Math.abs((x.Fx ?? 0) - (l.Fx ?? 0)) < 1e-6 && Math.abs((x.Fz ?? 0) - (l.Fz ?? 0)) < 1e-6));
+  // v3.23.0 (SA-34): orthogonal effects, 100 % along the direction picked plus 30 % along the other (208.7.1)
+  const orth = useMemo(() => (res?.ok && ui.orth ? orthogonal3(clean, ui, res) : null), [res, clean, ui]);
+  const put = orth?.ok ? orth : res?.ok ? res : null;
+  const mine = model.loads.filter((l) => l.src === "eq"), applied = !!put && mine.length === put.loads.length
+    && put.loads.every((l) => mine.some((x) => x.node === l.node && Math.abs((x.Fx ?? 0) - (l.Fx ?? 0)) < 1e-6 && Math.abs((x.Fz ?? 0) - (l.Fz ?? 0)) < 1e-6));
   let cx = 0, cy = 0, cz = 0;
   return (
     <div className="sa3-seis">
@@ -59,6 +62,7 @@ export default function Sa3dSeismic({ model, edit, say, ui, setUi }: { model: Sa
           <label className="sa-pair">Procedure <select value={proc} onChange={(e) => setU({ proc: e.target.value as Seis3Ui["proc"] })}><option value="static">Static force (208.5.2)</option><option value="rsa">Response spectrum (208.5.3)</option></select></label>
           {proc === "rsa" && <label className="sa-pair">Structure <select value={frac} onChange={(e) => setU({ frac: +e.target.value === 1 ? 1 : 0.9 })}><option value={0.9}>Regular (scale to 90 % of static V)</option><option value={1}>Irregular (scale to 100 %)</option></select></label>}
           <label className="sa-pair">Direction <select value={dir} onChange={(e) => setDir(e.target.value as SeisDir)}><option value="X">Along X</option><option value="Z">Along Z</option></select></label>
+          <label className="sa-pair">Orthogonal effects (208.7.1) <select value={ui.orth ?? 0} onChange={(e) => setU({ orth: +e.target.value as 0 | 1 | -1 })}><option value={0}>None</option><option value={1}>+ 30 % along {dir === "X" ? "Z" : "X"}</option><option value={-1}>− 30 % along {dir === "X" ? "Z" : "X"}</option></select></label>
           <label className="sa-pair">Zone <select value={o.zone} onChange={(e) => set({ zone: +e.target.value as 2 | 4 })}><option value={4}>4 (Z = 0.40)</option><option value={2}>2 (Z = 0.20)</option></select></label>
           <label className="sa-pair">Soil <select value={o.soil} onChange={(e) => set({ soil: e.target.value as Soil })}>{SOILS.map((s) => <option key={s} value={s}>{SOIL_LABEL[s]}</option>)}</select></label>
           {o.zone === 4 && <>
@@ -102,7 +106,9 @@ export default function Sa3dSeismic({ model, edit, say, ui, setUi }: { model: Sa
           </>}
           {"skipped" in res && res.skipped > 0 && <p className="fine">{f(res.skipped, 2)} kN of weight sits at the base level and is left out of W.</p>}
           <div className="sa-modal-row">
-            <button type="button" className="chip on" onClick={() => { const s = res; edit((m) => withSeismic3(m, s)); say(`Put in ${f(s.V, 2)} kN of seismic force along ${dir} as load case E, at ${s.loads.length} nodes, with Ev = ${f(s.Ev, 3)} and ρ = ${f(s.rho, 2)} for the earthquake combinations.`); }}>{applied ? "Put them in again" : "Put these in as load case E"}</button>
+            {orth && !orth.ok && <p className="err">{orth.reason}</p>}
+            {orth?.ok && <p className="fine">With orthogonal effects: 100 % of these forces along {dir} ({f(res.V, 2)} kN) plus {orth.sign > 0 ? "" : "minus "}30 % of the forces along {orth.other} ({f(0.3 * orth.Vother, 2)} kN of {f(orth.Vother, 2)} kN), worked out the same way; ρ = {f(orth.rho, 2)}, the larger of the two directions. Put it in from each direction with both signs to cover the four cases (208.7.1; UBC 97 1633.1).</p>}
+            <button type="button" className="chip on" disabled={!put} onClick={() => { const s = put!; edit((m) => withSeismic3(m, s)); say(`Put in ${f(res.V, 2)} kN of seismic force along ${dir}${orth?.ok ? ` and ${orth.sign > 0 ? "" : "minus "}30 % of the forces along ${orth.other}` : ""} as load case E, at ${s.loads.length} node loads, with Ev = ${f(s.Ev, 3)} and ρ = ${f(s.rho, 2)} for the earthquake combinations.`); }}>{applied ? "Put them in again" : "Put these in as load case E"}</button>
             {mine.length > 0 && <button type="button" className="chip" onClick={() => { edit(withoutSeismic3); say(`Took out the ${mine.length} seismic forces the panel put in.`); }}>Take the seismic forces out</button>}
             <span className="fine">{applied ? "The model's seismic forces are these." : mine.length ? `The model has ${mine.length} seismic forces from before; putting these in replaces them.` : "This adds one force per node in load case E, so the combinations with E pick them up."} Forces go one way, along {dir}; the combinations add the reverse. For the other direction, work it out along {dir === "X" ? "Z" : "X"} and check it separately. Accidental torsion is the ±5 % option above the results (208.5.1.3).</span>
           </div>

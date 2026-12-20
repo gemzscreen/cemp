@@ -63,12 +63,13 @@ export function panelsToSave(p: Required<SaPanels>): SaPanels | undefined {
 }
 
 // ---- v3.18.0 (SA-30): the 3D editor's modal and seismic panel settings, kept with a 3D model as `Sa3Model.seis` ----
-export type Seis3Ui = { modal: boolean; open: boolean; o: SeisOpts; dir: "X" | "Z"; proc: "static" | "rsa"; frac: 0.9 | 1 };
+/** orth (v3.23.0, SA-34): 0 none, or add 30 % of the forces along the other direction, with the same sign (1) or reversed (−1). */
+export type Seis3Ui = { modal: boolean; open: boolean; o: SeisOpts; dir: "X" | "Z"; proc: "static" | "rsa"; frac: 0.9 | 1; orth?: 0 | 1 | -1 };
 export const seis3Default = (selfWeight = false): Seis3Ui => ({ modal: false, open: false, o: defaultSeis({ selfWeight, factors: { D: 1, L: 0 } }), dir: "X", proc: "static", frac: 0.9 });
 export function parseSeis3Ui(v: unknown): Seis3Ui {
   const o = obj(v), d = seis3Default();
   if (!o) return d;
-  return { modal: bool(o.modal, false), ...parseSeisUi({ open: o.open, o: o.o }), dir: o.dir === "Z" ? "Z" : "X", proc: o.proc === "rsa" ? "rsa" : "static", frac: o.frac === 1 ? 1 : 0.9 };
+  return { modal: bool(o.modal, false), ...parseSeisUi({ open: o.open, o: o.o }), dir: o.dir === "Z" ? "Z" : "X", proc: o.proc === "rsa" ? "rsa" : "static", frac: o.frac === 1 ? 1 : 0.9, ...(o.orth === 1 || o.orth === -1 ? { orth: o.orth } : {}) };
 }
 /** Only settings that differ from the defaults are saved. */
 export const seis3ToSave = (u: Seis3Ui, selfWeight = false): Seis3Ui | undefined => (JSON.stringify(u) === JSON.stringify(seis3Default(selfWeight)) ? undefined : u);

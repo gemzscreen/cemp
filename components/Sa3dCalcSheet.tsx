@@ -161,6 +161,7 @@ export default function Sa3dCalcSheet({ name, date, version, model, res, label, 
               <tbody>{(() => { let vs = 0; return seis.res.levels.map((l) => { vs += l.F; return <tr key={l.h}><td>{f(l.h, 3)}</td><td>{f(l.w, 2)}</td><td>{f(l.F, 2)}</td><td>{f(vs, 2)}</td></tr>; }); })()}</tbody></table>
             {seis.res.notes.map((t, i) => <p key={i} className="sa-calc-note">{t}</p>)}
             {seis.drift && <><h3>Storey drift along {seis.ui.dir}, 208.6.4 and 208.6.5 (ΔM = 0.7RΔs, ρ = 1, cracked RC)</h3><DriftTable rows={seis.drift} className="sa-calc-tbl" /></>}
+            {seis.orth?.ok && <p>Orthogonal effects (208.7.1): the forces put in as E are 100 % of these along {seis.ui.dir} plus {seis.orth.sign > 0 ? "" : "minus "}30 % of the forces along {seis.orth.other} worked out the same way ({f(0.3 * seis.orth.Vother, 2)} kN of {f(seis.orth.Vother, 2)} kN); ρ = {f(seis.orth.rho, 2)}.</p>}
             <p className="sa-calc-note">Forces act one way along {seis.ui.dir}; the combinations with E take them reversed too. Accidental torsion is the ±5 % option on the page (208.5.1.3).</p>
           </>)}
         </section>
