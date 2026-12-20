@@ -118,6 +118,30 @@ export function localK3(m: Pick<Sa3Member, "E" | "G" | "A" | "Iy" | "Iz" | "J" |
   return k;
 }
 
+/** v3.16.0 (SA-28): 12×12 local geometric stiffness of a 3D beam-column carrying axial force N (tension +), from the
+ *  cubic displacement field, the 2D geoK in each bending plane (McGuire, Gallagher and Ziemian, Matrix Structural
+ *  Analysis, 2nd ed., eq. 9.18, flexural terms). The torsion term N·Ip/(A·L) is left out on purpose: without
+ *  warping stiffness it would show open sections (W shapes) twisting at loads far below the real torsional buckling
+ *  load, so torsional and lateral-torsional buckling stay with the member checks (NSCP 505.4, 506.2). A truss bar
+ *  takes the string stiffness N/L across. Compression lowers the stiffness, tension raises it. Signs follow localK3
+ *  (θy = −dw/dx). */
+export function geoK3(N: number, L: number, m: Pick<Sa3Member, "truss">): Mat {
+  const k: Mat = Array.from({ length: 12 }, () => Array(12).fill(0));
+  const put = (i: number, j: number, v: number) => { k[i][j] = v; k[j][i] = v; };
+  const a = N / L;
+  if (m.truss) {
+    for (const v of [1, 2]) { put(v, v, a); put(v + 6, v + 6, a); put(v, v + 6, -a); }
+    return k;
+  }
+  const b = (6 / 5) * a, c = N / 10, d = (2 * N * L) / 15, e = (N * L) / 30;
+  for (const [v, r, sg] of [[1, 5, 1], [2, 4, -1]] as const) {
+    put(v, v, b); put(v + 6, v + 6, b); put(v, v + 6, -b);
+    put(v, r, sg * c); put(v, r + 6, sg * c); put(v + 6, r, -sg * c); put(v + 6, r + 6, -sg * c);
+    put(r, r, d); put(r + 6, r + 6, d); put(r, r + 6, -e);
+  }
+  return k;
+}
+
 /** Equivalent nodal loads (local) of a uniform load (wx, wy, wz) per mm over the length L (closed form; v3.12.0 uses
  *  equivalentSegs3 for every load and keeps this for reference and the checks). */
 export function equivalent3(w: number[], L: number): number[] {
@@ -126,7 +150,7 @@ export function equivalent3(w: number[], L: number): number[] {
 }
 
 /** kg = Tᵀ k T with T = diag(R, R, R, R), R the 3×3 rows of local axes. Works on 3×3 blocks. */
-function toGlobal(k: Mat, R: number[][]): Mat {
+export function toGlobal(k: Mat, R: number[][]): Mat {
   const g: Mat = Array.from({ length: 12 }, () => Array(12).fill(0));
   for (let I = 0; I < 4; I++) for (let J = 0; J < 4; J++) {
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
@@ -241,7 +265,9 @@ function segOf(ml: Sa3MemberLoad, R: number[][], L: number): Seg3 | string {
   return { kind: "dist", x1, x2, q1: toL(q1), q2: toL(q2) };
 }
 
-export function analyse3(model0: Sa3Model, stations = 11): Sa3Result {
+/** v3.16.0 (SA-28): axial = each member's axial force (N, tension +) for the geometric stiffness (second-order runs). */
+export type Analyse3Opts = { axial?: Record<string, number> };
+export function analyse3(model0: Sa3Model, stations = 11, opts: Analyse3Opts = {}): Sa3Result {
   const t0 = Date.now(), model = withSelfWeight3(model0);
   const bad = (reason: string): Sa3Fail => ({ ok: false, code: "input", reason });
   const idx = new Map<string, number>();
@@ -265,7 +291,8 @@ export function analyse3(model0: Sa3Model, stations = 11): Sa3Result {
     if (!(L > 1e-6)) return bad(`Member ${m.id} has zero length.`);
     const need = m.truss ? [m.E, m.A] : [m.E, m.G, m.A, m.Iy, m.Iz, m.J];
     if (!need.every((v) => Number.isFinite(v) && v > 0)) return bad(`Member ${m.id} needs positive ${m.truss ? "E and A" : "E, G, A, Iy, Iz and J"}.`);
-    const R = memberAxes(P[ia], P[ib], m.roll ?? 0), k = localK3(m, L);
+    const R = memberAxes(P[ia], P[ib], m.roll ?? 0), k = localK3(m, L), Nax = opts.axial?.[m.id];
+    if (Nax) { const g = geoK3(Nax, L, m); for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) k[i][j] += g[i][j]; }
     els.push({ m, ia, ib, L, R, k, kg: k, p: Array(12).fill(0), segs: [] });
     adj[ia].push(ib); adj[ib].push(ia);
   }

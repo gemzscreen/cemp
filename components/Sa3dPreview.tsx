@@ -17,7 +17,8 @@ import Sa3dCalcSheet from "./Sa3dCalcSheet";
 import { analyse3, type Sa3MemberForces } from "@/lib/sa";
 import type { Sa3Model } from "@/lib/sa/frame3d";
 import { CASE_LABEL, comboText, LOAD_CASES } from "@/lib/sa/combos";
-import { accTorsion3, cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3 } from "@/lib/sa/design3d";
+import { accTorsion3, cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3, type Run3 } from "@/lib/sa/design3d";
+import { SEG3, solveSecond3, type SecondRun3 } from "@/lib/sa/second3";
 import Sa3dViewer, { COLOUR_BY, type ColourBy, type Diagram } from "./Sa3dViewer";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
@@ -149,7 +150,16 @@ const kNs = (v: number) => f(kN(v)), kNms = (v: number) => f(kNm(v));
 
 /** v3.2.0 (SA-17): every combination solved, the envelope and the steel checks. */
 export function Design3({ model, has, combos, sel, onSelect }: { model: Parameters<typeof cases3>[0]; has: ReturnType<typeof cases3>; combos: ReturnType<typeof combos3>; sel: string | null; onSelect: (id: string) => void }) {
-  const runs = useMemo(() => solveCombos3(model, combos), [model, combos]);
+  const first = useMemo(() => solveCombos3(model, combos), [model, combos]);
+  // v3.16.0 (SA-28): second-order (P-Δ) runs and buckling for the LRFD combinations, only while switched on
+  const [so, setSo] = useState({ open: false, reduce: true, use: false });
+  const lrfd = useMemo(() => combos.filter((c) => c.method === "LRFD"), [combos]);
+  const second = useMemo(() => (so.open && lrfd.length ? solveSecond3(model, lrfd, so.reduce) : null), [so.open, so.reduce, model, lrfd]);
+  const runs: Run3[] = useMemo(() => {
+    if (!so.use || !second) return first;
+    const by = new Map(second.map((r) => [r.combo.id, r]));
+    return first.map((r) => by.get(r.combo.id) ?? r);
+  }, [first, second, so.use]);
   const env = useMemo(() => envelope3(runs), [runs]), des = useMemo(() => steelChecks3(model, runs), [model, runs]);
   const failed = runs.filter((r) => !r.res.ok);
   const steel = (des ?? []).filter((d): d is MemberDesign3 & { best: NonNullable<MemberDesign3["best"]> } => !!d.best);
@@ -157,6 +167,7 @@ export function Design3({ model, has, combos, sel, onSelect }: { model: Paramete
   return (
     <>
       <p className="fine">Load cases in this model: {LOAD_CASES.filter((k) => has.has(k)).map((k) => CASE_LABEL[k]).join(", ")}. {combos.length} NSCP 2015 combinations (203.3.1 LRFD and 203.4.1 ASD, lateral loads both ways), each solved as its own factored model.</p>
+      <Second3 so={so} setSo={setSo} runs={second} />
       {failed.length > 0 && <p className="err">{failed.length} combination{failed.length > 1 ? "s" : ""} did not solve: {failed[0].res.ok ? "" : failed[0].res.reason}</p>}
       {env && (
         <div className="tb-table">
@@ -174,7 +185,7 @@ export function Design3({ model, has, combos, sel, onSelect }: { model: Paramete
           <h3 className="sa-h3">Steel checks, NSCP 2015 Chapter 5, LRFD</h3>
           <table><thead><tr><th>Member</th><th>Section</th><th>Ratio</th><th>Governs</th><th>Combination</th></tr></thead>
             <tbody>{steel.map((d) => <tr key={d.id} className={sel === d.id ? "on" : ""} onClick={() => onSelect(d.id)}><td>{d.id}</td><td>{d.props?.name}</td><td className={d.best.ratio > 1 ? "err" : ""}>{d.best.ratio.toFixed(3)} {d.best.ratio <= 1 ? "OK" : "NOT OK"}</td><td>{d.best.parts.find((q) => q.key === d.best.governs)?.label}</td><td>{d.best.combo}</td></tr>)}</tbody></table>
-          <p className="fine">Each member is checked about its strong axis (Mz, the 2D checks) and its weak axis (My: 506.6 for W shapes), with 508.1 taking both moments together. These 3D forces are first order: B1 covers each member&apos;s own bulge, but the sway (P-Δ) effect isn&apos;t in them, so check a sway frame in 2D, where steel uses the Direct Analysis Method. Torsion is shown but not checked. Design lengths are the member length unless set on the member.</p>
+          <p className="fine">Each member is checked about its strong axis (Mz, the 2D checks) and its weak axis (My: 506.6 for W shapes), with 508.1 taking both moments together. {so.use && second ? "The LRFD forces here are second order (P-Δ, above), with the stiffness you chose there; B1 still covers each member's own bulge (P-δ)." : "These 3D forces are first order: B1 covers each member's own bulge, but the sway (P-Δ) effect isn't in them unless you tick Use the second-order forces above."} Torsion is shown but not checked. Design lengths are the member length unless set on the member.</p>
           {pick && (
             <div className="sa-3d-card">
               <h3 className="sa-h3">{pick.id}: {pick.props?.name}, {pick.best.combo}</h3>
@@ -187,5 +198,41 @@ export function Design3({ model, has, combos, sel, onSelect }: { model: Paramete
         </div>
       )}
     </>
+  );
+}
+
+/** v3.16.0 (SA-28): second-order (P-Δ) analysis and buckling in 3D, as the 2D panel (components/SaSecondOrder.tsx). */
+function Second3({ so, setSo, runs }: { so: { open: boolean; reduce: boolean; use: boolean }; setSo: (s: { open: boolean; reduce: boolean; use: boolean }) => void; runs: SecondRun3[] | null }) {
+  const set = (p: Partial<typeof so>) => setSo({ ...so, ...p });
+  const lams = runs?.flatMap((r) => (r.buckle.ok ? [r.buckle.factors[0]] : [])) ?? [], low = lams.length ? Math.min(...lams) : NaN;
+  const bad = runs?.some((r) => !r.res.ok || (r.buckle.ok && r.buckle.factors[0] < 1)) ?? false;
+  return (
+    <div className="sa3-second">
+      <h3 className="sa-h3">Second-order (P-Δ) analysis and buckling</h3>
+      <p className="fine">For every LRFD combination: the frame solved again with the stiffness lost to axial compression (sway in X and Z) until the forces settle, and the elastic buckling load factor λ (the loads times λ make the frame buckle). Each member&apos;s own bulge (P-δ) stays with the member checks (B1). Torsional and lateral-torsional buckling are in the member checks, not here. Notional loads and out-of-plumb aren&apos;t added.</p>
+      <label className="sa-sw"><input type="checkbox" checked={so.open} onChange={(e) => set({ open: e.target.checked })} /> Run the second-order analysis and buckling</label>
+      {so.open && (<>
+        <label className="sa-sw"><input type="checkbox" checked={so.reduce} onChange={(e) => set({ reduce: e.target.checked })} /> Reduce stiffness as the codes ask for strength design (steel 0.8 EA and EI, AISC 360 C2.3; RC columns 0.70 Ig and RC beams 0.35 Ig, NSCP 406.6.3.1.1)</label>
+        <label className="sa-sw"><input type="checkbox" checked={so.use} onChange={(e) => set({ use: e.target.checked })} /> Use the second-order forces in the envelope and steel checks</label>
+        {!runs ? <p className="fine">This model has no LRFD combinations.</p> : (<>
+          <div className="tb-table"><table>
+            <thead><tr><th>Combination</th><th title="Load factor at which the frame buckles">Buckling factor λ</th><th title="Second- over first-order sideways movement at the node that moves most">Sway amplification</th><th title="The classic estimate of the amplification from λ">1 / (1 − 1/λ)</th><th>Solves</th></tr></thead>
+            <tbody>{runs.map((r) => {
+              const lam = r.buckle.ok ? r.buckle.factors[0] : NaN, under = lam < 1;
+              return (
+                <tr key={r.combo.id}>
+                  <td>{r.combo.name}</td>
+                  <td className={under ? "err" : ""}>{r.buckle.ok ? f(lam, 3) : <small>{r.buckle.reason}</small>}{under ? " Buckles" : ""}</td>
+                  <td>{r.res.ok ? (r.pd.amp === 1 ? "No sway" : `${f(r.pd.amp, 3)} at node ${r.pd.node}`) : <span className="err">{r.res.reason}</span>}</td>
+                  <td>{r.buckle.ok && r.res.ok && r.pd.amp !== 1 ? f(lam > 1 ? 1 / (1 - 1 / lam) : Infinity, 3) : "–"}</td>
+                  <td>{r.pd.iter}{r.res.ok && !r.pd.converged ? " (not settled)" : ""}</td>
+                </tr>);
+            })}</tbody>
+          </table></div>
+          {bad && <p className="err">At least one combination is at or above the frame&apos;s buckling load. Make the members stiffer or brace the frame.</p>}
+          {Number.isFinite(low) && <p className="fine">Lowest λ = {f(low, 3)}. A λ below 10 means second-order effects matter (amplification above 1.1); NSCP 406.6.4.6.1 and AISC Appendix 7 use limits like this. For buckling each frame member is split into {SEG3} elements, so a member buckling between its ends is found within about 1 %.</p>}
+        </>)}
+      </>)}
+    </div>
   );
 }
