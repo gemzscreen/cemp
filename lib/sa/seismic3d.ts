@@ -82,7 +82,7 @@ export function seismic3(m: Sa3Model, o: SeisOpts, dir: SeisDir): Seis3 {
 
 /** The model with the seismic forces in load case E (earlier ones from the panel replaced) and Ev, ρ for the
  *  earthquake combinations (208.6.1). */
-export function withSeismic3(m: Sa3Model, s: Extract<Seis3, { ok: true }>): Sa3Model {
+export function withSeismic3(m: Sa3Model, s: Pick<Extract<Seis3, { ok: true }>, "loads" | "Ev" | "rho">): Sa3Model {
   return { ...m, loads: [...m.loads.filter((l) => l.src !== "eq"), ...s.loads], design: { ...(m.design ?? {}), ev: s.Ev, rho: s.rho } };
 }
 /** The model without the panel's seismic forces. */
@@ -91,7 +91,7 @@ export const withoutSeismic3 = (m: Sa3Model): Sa3Model => ({ ...m, loads: m.load
 /** Storey drift by NSCP 2015 208.6.4 and 208.6.5: Δs from the design seismic forces alone with cracked RC (208.6.2)
  *  and ρ = 1, ΔM = 0.7 R Δs (208-21), not more than 0.025 hs when T < 0.7 s, otherwise 0.020 hs (208.6.5.1). The
  *  storey drift is the largest movement along the force at a level less the largest at the level below. */
-export function drift3(m: Sa3Model, s: Extract<Seis3, { ok: true }>): { ok: true; rows: DriftRow[] } | { ok: false; reason: string } {
+export function drift3(m: Sa3Model, s: Pick<Extract<Seis3, { ok: true }>, "loads" | "Ev" | "rho" | "dir" | "T" | "R" | "levels">): { ok: true; rows: DriftRow[] } | { ok: false; reason: string } {
   const mm = { ...cracked3(withSeismic3(m, s)) }, r = analyse3(factor3({ ...mm, loads: mm.loads.filter((l) => l.src === "eq") }, { E: 1 }));
   if (!r.ok) return { ok: false, reason: r.reason };
   const k = s.dir === "X" ? "ux" : "uz", lim = s.T < 0.7 ? 0.025 : 0.02, lv = [...s.levels].reverse();
@@ -103,4 +103,80 @@ export function drift3(m: Sa3Model, s: Extract<Seis3, { ok: true }>): { ok: true
     return { h: l.h, hs, ds, dm, lim: lim * hs * 1000, ok: Math.abs(dm) <= lim * hs * 1000 };
   });
   return { ok: true, rows: rows.reverse() };
+}
+
+// ---- v3.18.0 (SA-30): response spectrum analysis (dynamic lateral force procedure, Sec. 208.5.3) ----
+
+/** NSCP 2015 Figure 208-3 design response spectrum, in g: rising from Ca at T = 0 to 2.5 Ca at T0 = 0.2 Ts, flat at
+ *  2.5 Ca to Ts = Cv / (2.5 Ca), then Cv / T. */
+export function spectrum(Ca: number, Cv: number, T: number): number {
+  const Ts = Cv / (2.5 * Ca), T0 = 0.2 * Ts;
+  if (T <= T0) return Ca + (1.5 * Ca * T) / T0;
+  if (T <= Ts) return 2.5 * Ca;
+  return Cv / T;
+}
+/** CQC correlation of two modes with circular frequencies wi, wj and damping ratio z (Der Kiureghian). */
+export function cqcRho(wi: number, wj: number, z = 0.05): number {
+  const r = wj / wi;
+  return (8 * z * z * (1 + r) * r ** 1.5) / ((1 - r * r) ** 2 + 4 * z * z * r * (1 + r) ** 2);
+}
+/** Combines modal values by CQC: √(Σi Σj ρij ri rj). */
+export function cqc(r: number[], w: number[], z = 0.05): number {
+  let s = 0;
+  for (let i = 0; i < r.length; i++) for (let j = 0; j < r.length; j++) s += cqcRho(w[i], w[j], z) * r[i] * r[j];
+  return Math.sqrt(Math.max(0, s));
+}
+
+export type RsaMode = { n: number; T: number; Sa: number; gamma: number; share: number; V: number };
+export type Rsa3 =
+  | {
+    ok: true; dir: SeisDir; Ca: number; Cv: number; I: number; R: number; Ev: number; rho: number; T: number;
+    modes: RsaMode[]; share: number; Vdyn: number; Vstatic: number; target: number; scale: number; V: number;
+    levels: Level[]; loads: Sa3Load[]; notes: string[];
+  }
+  | { ok: false; reason: string };
+
+/** Response spectrum analysis along X or Z: the modes of the cracked structure (208.6.2), each mode's peak storey
+ *  shears from the Figure 208-3 spectrum times I/R, combined by CQC with 5 % damping. The base shear is scaled up,
+ *  if needed, to `frac` of the static base shear (208.5.3.5: 90 % for regular structures, 100 % for irregular ones).
+ *  The combined storey shears give one equivalent force per level (the difference between storey shears), shared by
+ *  the nodes' weights, to put in as load case E like the static forces. */
+export function rsa3(m: Sa3Model, o: SeisOpts, dir: SeisDir, frac = 0.9, nModes = 30): Rsa3 {
+  const st = seismic3(m, o, dir);
+  if (!st.ok) return st;
+  const md = modal3(cracked3(m), o.mass, nModes);
+  if (!md.ok) return { ok: false, reason: `The response spectrum needs the modal analysis: ${md.reason}` };
+  const k = dir === "X" ? 0 : 2, mass = Object.fromEntries(Object.entries(md.weights).map(([id, w]) => [id, w / 9806.65])); // t
+  const baseY = st.base * 1000, levelOf = (y: number) => r3((y - baseY) / 1000);
+  const hs = st.levels.map((l) => l.h).sort((a, b) => a - b);
+  const modes: RsaMode[] = [], storey: number[][] = [], w: number[] = [];
+  for (const q of md.modes) {
+    // participation along the direction: Γ = Σ m φd / Σ m |φ|² (translations; rotations carry no mass)
+    let num = 0, den = 0;
+    for (const [id, ph] of Object.entries(q.shape)) { const mi = mass[id] ?? 0; num += mi * ph[k]; den += mi * (ph[0] ** 2 + ph[1] ** 2 + ph[2] ** 2); }
+    if (!(den > 0)) continue;
+    const gamma = num / den, Sa = spectrum(st.Ca, st.Cv, q.T), acc = (Sa * st.I) / st.R * 9806.65; // mm/s²
+    // modal force at each node along the direction (N), and storey shears (kN) at each level above the base
+    const F: Record<string, number> = {};
+    for (const [id, ph] of Object.entries(q.shape)) F[id] = (mass[id] ?? 0) * ph[k] * gamma * acc;
+    const nodeY = new Map(m.nodes.map((n) => [n.id, n.y]));
+    storey.push(hs.map((h) => Object.entries(F).reduce((a, [id, f]) => a + (levelOf(nodeY.get(id) ?? baseY) >= h - 1e-9 ? f : 0), 0) / 1000));
+    w.push(q.omega);
+    modes.push({ n: q.n, T: q.T, Sa, gamma, share: k === 0 ? q.mx : q.mz, V: Object.values(F).reduce((a, f) => a + f, 0) / 1000 });
+  }
+  if (!modes.length) return { ok: false, reason: "No mode moves along this direction." };
+  const share = modes.reduce((a, q) => a + q.share, 0);
+  const Vlev = hs.map((_, i) => cqc(storey.map((s) => s[i]), w)), Vdyn = Vlev[0];
+  const target = frac * st.V, scale = Vdyn > 0 && Vdyn < target ? target / Vdyn : 1, V = Vdyn * scale;
+  const levels: Level[] = hs.map((h, i) => {
+    const F = (Vlev[i] - (i + 1 < hs.length ? Vlev[i + 1] : 0)) * scale, lv = st.levels.find((l) => l.h === h)!;
+    return { h, w: lv.w, F, nodes: lv.nodes.map((x) => ({ id: x.id, w: x.w, F: (F * x.w) / lv.w })) };
+  }).reverse();
+  const key = dir === "X" ? "Fx" : "Fz";
+  const loads: Sa3Load[] = levels.flatMap((l) => l.nodes.map((x) => ({ node: x.id, [key]: x.F * 1000, lc: "E" as const, src: "eq" as const })));
+  const notes: string[] = [];
+  if (share < 0.9) notes.push(`The ${modes.length} modes found carry ${(share * 100).toFixed(1)} % of the mass along ${dir}; 208.5.3 asks for at least 90 %. Add modes or check the model.`);
+  if (levels.some((l) => l.F < 0)) notes.push("A storey force came out negative (the combined storey shear grows going up); check the model's mass and stiffness.");
+  const T1 = modes.reduce((a, q) => (q.share > a.share ? q : a), modes[0]).T;
+  return { ok: true, dir, Ca: st.Ca, Cv: st.Cv, I: st.I, R: st.R, Ev: st.Ev, rho: st.rho, T: T1, modes, share, Vdyn, Vstatic: st.V, target, scale, V, levels, loads, notes };
 }

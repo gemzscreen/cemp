@@ -72,7 +72,9 @@ export function modal3(model: Sa3Model, o: Mass3Opts, nModes = 12): Modal3 {
   const M = free.map((r, i) => { const row = new Float64Array(free.length); row[i] = mOf(r); return row; });
   // mass free to move in each direction
   const freeMass = [0, 1, 2].map((dir) => free.reduce((a, d) => a + (d % 6 === dir ? mOf(d) : 0), 0));
-  const eig = generalized(ch.L, M, Math.min(nModes, free.length)).filter((e) => e.mu > 0);
+  // only as many modes as there are free movements with mass; anything past that is round-off (T ≈ 0)
+  const massive = free.filter((d) => mOf(d) > 0).length, raw = generalized(ch.L, M, Math.min(nModes, massive)), top = raw[0]?.mu ?? 0;
+  const eig = raw.filter((e) => e.mu > 1e-9 * top);
   const modes: Mode3[] = eig.map((e, n) => {
     const phi = e.phi, omega = 1 / Math.sqrt(e.mu);
     let mphi = 0; const L3 = [0, 0, 0];

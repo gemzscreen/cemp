@@ -40,7 +40,9 @@ export type Sa3MemberLoad = { member: string; axes?: "local" | "global"; lc?: Lo
 /** v3.12.0: `selfWeight` adds each member's γ·A as dead load (case D). */
 export type Sa3Model = { nodes: Sa3Node[]; members: Sa3Member[]; supports: Sa3Support[]; loads: Sa3Load[]; memberLoads?: Sa3MemberLoad[]; selfWeight?: boolean;
   /** v3.17.0 (SA-29): Ev and ρ for the earthquake combinations (set by the seismic panel). */
-  design?: { ev?: number; rho?: number } };
+  design?: { ev?: number; rho?: number };
+  /** v3.18.0 (SA-30): the modal and seismic panel settings, only in saved copies (lib/sa/panels.ts Seis3Ui). */
+  seis?: import("./panels").Seis3Ui };
 /** A member load in the member's local axes: a point load at `a`, or a linear load from x1 (q1) to x2 (q2); mm, N, N/mm. */
 export type Seg3 = { kind: "point"; a: number; P: number[] } | { kind: "dist"; x1: number; x2: number; q1: number[]; q2: number[] };
 

@@ -20,6 +20,7 @@ import {
 import { Sa3dResults } from "./Sa3dPreview";
 import Sa3dDrawCanvas from "./Sa3dDrawCanvas";
 import Sa3dSeismic from "./Sa3dSeismic";
+import { parseSeis3Ui, seis3Default, seis3ToSave, type Seis3Ui } from "@/lib/sa/panels";
 import { copyFloorUp, levels3 } from "@/lib/sa/draw3d";
 import { redo, remember, undo, type Hist } from "@/lib/sa/edit";
 import { GRID_DEFAULT, gridFrame, gridProblems, gridSummary, parseSpans, type GridSpec } from "@/lib/sa/grid3d";
@@ -46,8 +47,13 @@ export default function Sa3dEditor() {
   const [openList, setOpenList] = useState<Saved3[] | null>(null), [cloudNote, setCloudNote] = useState<string | null>(null);
 
   // Restore the draft on this device; keep the draft up to date so a reload never loses the model.
-  useEffect(() => { const d = draftLoad3(); if (d) { setModel(d.model); setName(d.name); } setReady(true); }, []);
-  useEffect(() => { if (!ready) return; const t = setTimeout(() => draftSave3(name, model), 400); return () => clearTimeout(t); }, [model, name, ready]);
+  // v3.18.0 (SA-30): the modal and seismic panel settings are kept here and saved with the model (Sa3Model.seis);
+  // takeSeis reads them from a model being opened and strips them, withSeis adds them to every saved copy.
+  const [seisUi, setSeisUi] = useState<Seis3Ui>(() => seis3Default());
+  const takeSeis = (m: Sa3Model): Sa3Model => { setSeisUi(m.seis ? parseSeis3Ui(m.seis) : seis3Default(!!m.selfWeight)); const { seis: _s, ...rest } = m; void _s; return rest; };
+  const withSeis = (m: Sa3Model): Sa3Model => { const u = seis3ToSave(seisUi); return u ? { ...m, seis: u } : m; };
+  useEffect(() => { const d = draftLoad3(); if (d) { setModel(takeSeis(d.model)); setName(d.name); } setReady(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!ready) return; const t = setTimeout(() => draftSave3(name, withSeis(model)), 400); return () => clearTimeout(t); }, [model, name, ready, seisUi]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const probs = useMemo(() => problems3(model), [model]);
   // Every edit goes through the undo history, as in the 2D editor. Typing in a table is grouped: edits less than 0.7 s
@@ -76,7 +82,7 @@ export default function Sa3dEditor() {
     };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   });
-  const fresh = (m: Sa3Model, nm: string, note: string) => { edit(() => m); setName(nm); setCurrent(null); setSelM(null); setOpenList(null); setMsg(note); };
+  const fresh = (m: Sa3Model, nm: string, note: string) => { const mm = takeSeis(m); edit(() => mm); setName(nm); setCurrent(null); setSelM(null); setOpenList(null); setMsg(note); };
 
   const startFrom = (k: string) => {
     if (!k) return;
@@ -97,9 +103,9 @@ export default function Sa3dEditor() {
   const save = async () => {
     const nm = name.trim() || "Untitled 3D frame"; setName(nm);
     const same = current && current.name === nm ? current : null;
-    const res = await cloudSave3(nm, model, same?.where === "account" ? same.id : undefined);
+    const res = await cloudSave3(nm, withSeis(model), same?.where === "account" ? same.id : undefined);
     if (res.ok) { setCurrent({ id: res.data.id, name: nm, where: "account" }); setMsg(`Saved "${nm}" to your account.`); return; }
-    const rec = deviceSave3(nm, model, same?.where === "device" ? same.id : undefined);
+    const rec = deviceSave3(nm, withSeis(model), same?.where === "device" ? same.id : undefined);
     setCurrent({ id: rec.id, name: nm, where: "device" }); setMsg(`Saved "${nm}" on this device. ${res.reason}`);
   };
   const showOpen = async () => {
@@ -115,7 +121,7 @@ export default function Sa3dEditor() {
     if (current?.id === m.id) setCurrent(null);
   };
   const download = () => {
-    const nm = name.trim() || "frame3d", url = URL.createObjectURL(toFile3(nm, model)), a = document.createElement("a");
+    const nm = name.trim() || "frame3d", url = URL.createObjectURL(toFile3(nm, withSeis(model))), a = document.createElement("a");
     a.href = url; a.download = `${nm.replace(/[^\w\- ]+/g, "").trim() || "frame3d"}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const upload = async (f: File | undefined) => {
@@ -319,7 +325,7 @@ export default function Sa3dEditor() {
       {probs.length === 0 && (
         <details className="panel sa3-seis-panel">
           <summary className="sa-h3">Modal analysis and seismic forces (NSCP 2015 Sec. 208)</summary>
-          <Sa3dSeismic model={model} edit={edit} say={setMsg} />
+          <Sa3dSeismic model={model} edit={edit} say={setMsg} ui={seisUi} setUi={setSeisUi} />
         </details>
       )}
 

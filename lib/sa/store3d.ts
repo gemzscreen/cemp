@@ -2,6 +2,7 @@
 // (its `model` column is any JSON object, so no table change), this device and .json files. A 3D model is kept in
 // the engine's units (N, mm, MPa) with format "cemp-sa3/1"; the 2D lists skip these rows and the 3D lists skip 2D rows.
 import { createClient } from "@/lib/supabase/client";
+import { parseSeis3Ui } from "./panels";
 import { LOAD_CASES, type LoadCase } from "./combos";
 import type { Sa3Model } from "./frame3d";
 
@@ -43,6 +44,8 @@ export function parse3(x: unknown): Sa3Model | null {
         : { ...pick(l, ["wx", "wy", "wz"]), ...Object.fromEntries((["wx2", "wy2", "wz2", "from", "to"] as const).flatMap((k) => (num(l[k]) ? [[k, l[k]]] : []))) }),
       ...lc(l.lc) })),
     ...(o.selfWeight === true ? { selfWeight: true } : {}),
+    // v3.18.0: the modal and seismic panel settings, checked and kept in range
+    ...(o.seis && typeof o.seis === "object" ? { seis: parseSeis3Ui(o.seis) } : {}),
     // v3.17.0: Ev (0 to 1) and ρ (1 to 1.5) set by the seismic panel
     ...(() => { const d = o.design as Record<string, unknown> | undefined; if (!d || typeof d !== "object") return {};
       const out = { ...(num(d.ev) && d.ev >= 0 && d.ev <= 1 ? { ev: d.ev } : {}), ...(num(d.rho) && d.rho >= 1 && d.rho <= 1.5 ? { rho: d.rho } : {}) };
