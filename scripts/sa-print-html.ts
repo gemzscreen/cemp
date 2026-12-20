@@ -5,6 +5,7 @@ import { join } from "path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IL_DEFAULT, ilOf } from "@/lib/sa/influence";
+import { seis3Default } from "@/lib/sa/panels";
 import SaCalcSheet from "@/components/SaCalcSheet";
 import Sa3dCalcSheet from "@/components/Sa3dCalcSheet";
 import { analyse3, type Sa3Ok } from "@/lib/sa";
@@ -66,11 +67,13 @@ for (const [file, model, what] of jobs) {
 }
 
 // v3.10.0 (SA-22): the 3D calc sheet, printed from a box straight under <body>
-for (const [file, key, combo] of [["3d-steel-lrfd", "steel", "LRFD"], ["3d-frame-all", "frame", null], ["3d-grillage-all", EXAMPLES_3D[0].key, null], ["3d-pinned-lrfd", "pinned", "LRFD"]] as const) {
+for (const [file, key, combo] of [["3d-steel-lrfd", "steel", "LRFD"], ["3d-frame-all", "frame", null], ["3d-grillage-all", EXAMPLES_3D[0].key, null], ["3d-pinned-lrfd", "pinned", "LRFD"], ["3d-rc-seismic", "rc", "LRFD"]] as const) {
   const model = EXAMPLES_3D.find((e) => e.key === key)!.model, cases = cases3(model), combos = combos3(model);
   const c = combo ? combos.find((x) => x.method === combo && Object.keys(x.f).length > 2) ?? combos[0] : null;
   const res = analyse3(c ? factor3(model, c.f) : model) as Sa3Ok;
-  const sheet = renderToStaticMarkup(createElement(Sa3dCalcSheet, { name: file, date: "20 December 2026", version: "v3.10.0", model, res, label: c ? c.name : "All loads at 1.0", combos, cases }));
+  // v3.21.0 (SA-32): the RC building prints its RC design and the seismic panel's forces along Z
+  const seisUi = file === "3d-rc-seismic" ? { ...seis3Default(true), open: true, dir: "Z" as const } : undefined;
+  const sheet = renderToStaticMarkup(createElement(Sa3dCalcSheet, { name: file, date: "20 December 2026", version: "v3.10.0", model, res, label: c ? c.name : "All loads at 1.0", combos, cases, seisUi }));
   writeFileSync(join(out, `${file}.html`), `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div class="sa3-print">${sheet}</div></body></html>`);
   console.log(`${file}.html`);
 }

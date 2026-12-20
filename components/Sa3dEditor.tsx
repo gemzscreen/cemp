@@ -331,7 +331,7 @@ export default function Sa3dEditor() {
 
       {probs.length > 0
         ? <div className="panel"><p className="err">Fix these before the model can be solved:</p><ul className="fine">{probs.map((p) => <li key={p}>{p}</li>)}</ul></div>
-        : <div className="panel sa-3d"><h3 className="sa-h3">Results</h3><Sa3dResults model={model} name={name} /></div>}
+        : <div className="panel sa-3d"><h3 className="sa-h3">Results</h3><Sa3dResults model={model} name={name} seisUi={seisUi} /></div>}
     </section>
   );
 }

@@ -4,6 +4,7 @@
 // calls window.print()). Sections: 1 method and units, 2 model (drawing and input tables), 3 load combinations,
 // 4 results for the loads picked on the page (drawings of the deflected shape and the force diagrams, reactions,
 // movements, member forces, equilibrium check), 5 steel checks when members have steel library sections.
+// v3.21.0 (SA-32): RC beam and column design (SA-31) and the seismic panel's result (SA-29/30) with the storey drift.
 import { useMemo } from "react";
 import type { Sa3Model, Sa3Ok } from "@/lib/sa/frame3d";
 import { CASE_LABEL, comboText, LOAD_CASES, type Combo, type LoadCase } from "@/lib/sa/combos";
@@ -11,21 +12,32 @@ import { solveCombos3, steelChecks3 } from "@/lib/sa/design3d";
 import { maxAbs3, Q3_LIST, tiny3, type Q3 } from "@/lib/sa/diagram3d";
 import { describeLoad3, DOFS3 } from "@/lib/sa/edit3d";
 import { steelProps } from "@/lib/sa/steel";
+import { rcChecks3 } from "@/lib/sa/rc3d";
+import { rcOf } from "@/lib/sa/rc";
+import { seis3Of } from "@/lib/sa/seismic3d";
+import type { Seis3Ui } from "@/lib/sa/panels";
+import { DriftTable, seisSteps } from "./SaSeismic";
 import { Sa3dPicture } from "./Sa3dViewer";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
 const kN = (n: number) => n / 1000, kNm = (n: number) => n / 1e6;
 const big = (p: [number, number]) => (Math.abs(p[0]) > Math.abs(p[1]) ? p[0] : p[1]);
 
-export default function Sa3dCalcSheet({ name, date, version, model, res, label, combos, cases }: {
+export default function Sa3dCalcSheet({ name, date, version, model, res, label, combos, cases, seisUi }: {
   name: string; date: string; version: string; model: Sa3Model; res: Sa3Ok; label: string; combos: Combo[]; cases: Set<LoadCase>;
+  /** v3.21.0: the 3D seismic panel's settings; its result prints when the panel's seismic part is open. */
+  seisUi?: Seis3Ui;
 }) {
   const P = new Map(model.nodes.map((n) => [n.id, n]));
   const len = (a: string, b: string) => { const A = P.get(a)!, B = P.get(b)!; return Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) / 1000; };
   const ml = model.memberLoads ?? [];
   const figs = (["Mz", "My", "Vy", "N"] as Q3[]).filter((q) => maxAbs3(res, q) > tiny3(q));
   const hasSteel = model.members.some((b) => steelProps(b.sec));
-  const steel = useMemo(() => (hasSteel && combos.length ? steelChecks3(model, solveCombos3(model, combos)) : null), [model, combos, hasSteel]);
+  const hasRc = model.members.some((b) => rcOf(b.sec));
+  const runs = useMemo(() => ((hasSteel || hasRc) && combos.length ? solveCombos3(model, combos) : null), [model, combos, hasSteel, hasRc]);
+  const steel = useMemo(() => (hasSteel && runs ? steelChecks3(model, runs) : null), [model, runs, hasSteel]);
+  const rc = useMemo(() => (hasRc && runs ? rcChecks3(model, runs) : null), [model, runs, hasRc]);
+  const seis = useMemo(() => (seisUi ? seis3Of(model, seisUi) : null), [model, seisUi]);
   const sum = res.residual, eq = Math.max(...sum.slice(0, 3).map(Math.abs)) / 1000, eqM = Math.max(...sum.slice(3).map(Math.abs)) / 1e6;
   let n = 0; const sec = () => ++n;
   return (
@@ -119,6 +131,35 @@ export default function Sa3dCalcSheet({ name, date, version, model, res, label, 
           <table className="sa-calc-tbl"><thead><tr><th>Member</th><th>Section</th><th>Ratio</th><th>Governs</th><th>Clause</th><th>Combination</th></tr></thead>
             <tbody>{steel.filter((d) => d.best).map((d) => { const g = d.best!.parts.find((q) => q.key === d.best!.governs); return (
               <tr key={d.id}><td>{d.id}</td><td>{d.props?.name}</td><td>{d.best!.ratio.toFixed(3)} {d.best!.ratio <= 1 ? "OK" : "NOT OK"}</td><td>{g?.label}</td><td>{g?.clause}</td><td>{d.best!.combo}</td></tr>); })}</tbody></table>
+        </section>
+      )}
+      {rc && (rc.beams.length > 0 || rc.cols.length > 0) && (
+        <section>
+          <h2>{sec()}. RC member design, NSCP 2015 Chapter 4, LRFD</h2>
+          <p>Every LRFD combination solved, first-order forces. Section h is along each member&apos;s local y. Beams: flexure at the largest sagging and hogging Mz (422.2, 409.6.1), shear Vy with axial force (422.5, 409.6.3), bar fit (425.2.1), and the torsion threshold φTth = 0.75 × 0.083√f&apos;c (Acp²/pcp) √(1 + Nu/(0.33Ag√f&apos;c)) (422.7.1). Columns: P-M about each axis with its own non-sway magnifier (406.6.4); with both moments, the reciprocal load method at Pu ≥ 0.1 f&apos;c Ag and the straight line Mcx/φMnx + Mcy/φMny ≤ 1 below it (ACI 318-14 R22.4; NSCP 2015 has no clause of its own for biaxial bending); shear Vy and Vz (422.5) and detailing (410.6.1.1, 425.2.3, 425.7.2).</p>
+          {rc.beams.length > 0 && <table className="sa-calc-tbl"><caption>RC beams</caption><thead><tr><th>Member</th><th>Section</th><th>Bottom</th><th>Top</th><th>Stirrups</th><th>Ratio</th><th>Governs</th><th>Combination</th></tr></thead>
+            <tbody>{rc.beams.map((d) => { const g = d.best.parts.find((q) => q.key === d.best.governs); return <tr key={d.id}><td>{d.id}</td><td>{d.sec.b}×{d.sec.h}, f′c {d.sec.fc}</td><td>{d.bars.nb}–{d.bars.db}</td><td>{d.bars.nt}–{d.bars.dt}</td><td>{d.bars.ds} at {d.bars.s}</td><td>{d.best.ratio.toFixed(3)} {d.best.ratio <= 1 ? "OK" : "NOT OK"}</td><td>{g?.label} ({g?.clause})</td><td>{d.best.combo}</td></tr>; })}</tbody></table>}
+          {rc.cols.length > 0 && <table className="sa-calc-tbl"><caption>RC columns</caption><thead><tr><th>Member</th><th>Section</th><th>Bars</th><th>Ties</th><th>Mcz / Mcy / Pu</th><th>Ratio</th><th>Governs</th><th>Combination</th></tr></thead>
+            <tbody>{rc.cols.map((d) => { const g = d.best.parts.find((q) => q.key === d.best.governs); return <tr key={d.id}><td>{d.id}</td><td>{d.sec.b}×{d.sec.h}, f′c {d.sec.fc}</td><td>{2 * d.bars.nf + 2 * d.bars.ns}–{d.bars.db}</td><td>{d.bars.ds} at {d.bars.s}</td><td>{f(kNm(d.best.Mcz), 1)} / {f(kNm(d.best.Mcy), 1)} / {f(kN(d.best.Pu), 0)}</td><td>{d.best.ratio.toFixed(3)} {d.best.ratio <= 1 ? "OK" : "NOT OK"}</td><td>{g?.label} ({g?.clause})</td><td>{d.best.combo}</td></tr>; })}</tbody></table>}
+          {[...rc.beams, ...rc.cols].flatMap((d) => d.best.warn.map((w) => `${d.id}: ${w}`)).slice(0, 12).map((w) => <p key={w} className="sa-calc-note">{w}</p>)}
+        </section>
+      )}
+      {seis && (
+        <section>
+          <h2>{sec()}. Seismic lateral forces along {seis.ui.dir}, NSCP 2015 Section 208, {seis.ui.proc === "rsa" ? "response spectrum (208.5.3)" : "static force procedure (208.5.2)"}</h2>
+          {!seis.res.ok ? <p>{seis.res.reason}</p> : (<>
+            {seis.stat.ok && <ol>{seisSteps(seis.stat as never, seis.ui.o).map((t, i) => <li key={i}>{seis.ui.dir === "Z" ? t.replace("most X mass", "most Z mass") : t}</li>)}</ol>}
+            {seis.dyn?.ok && <ol>
+              <li>Spectrum, Figure 208-3: Ca = {f(seis.dyn.Ca, 3)}, Cv = {f(seis.dyn.Cv, 3)}, Ts = Cv/2.5Ca = {f(seis.dyn.Cv / (2.5 * seis.dyn.Ca), 3)} s; Sa × I/R with I = {f(seis.dyn.I, 2)}, R = {f(seis.dyn.R, 2)}.</li>
+              <li>{seis.dyn.modes.length} modes of the cracked structure (208.6.2) carrying {f(seis.dyn.share * 100, 1)} % of the mass along {seis.ui.dir}; storey shears by CQC, 5 % damping.</li>
+              <li>Dynamic base shear {f(seis.dyn.Vdyn, 2)} kN; {seis.ui.frac === 1 ? "100" : "90"} % of the static {f(seis.dyn.Vstatic, 2)} kN is {f(seis.dyn.target, 2)} kN; scale {f(seis.dyn.scale, 3)} (raised only, 208.5.3.5); design V = {f(seis.dyn.V, 2)} kN.</li>
+            </ol>}
+            <table className="sa-calc-tbl"><thead><tr><th>Level h (m)</th><th>Weight (kN)</th><th>Force F{seis.ui.dir.toLowerCase()} (kN)</th><th>Storey shear (kN)</th></tr></thead>
+              <tbody>{(() => { let vs = 0; return seis.res.levels.map((l) => { vs += l.F; return <tr key={l.h}><td>{f(l.h, 3)}</td><td>{f(l.w, 2)}</td><td>{f(l.F, 2)}</td><td>{f(vs, 2)}</td></tr>; }); })()}</tbody></table>
+            {seis.res.notes.map((t, i) => <p key={i} className="sa-calc-note">{t}</p>)}
+            {seis.drift && <><h3>Storey drift along {seis.ui.dir}, 208.6.4 and 208.6.5 (ΔM = 0.7RΔs, ρ = 1, cracked RC)</h3><DriftTable rows={seis.drift} className="sa-calc-tbl" /></>}
+            <p className="sa-calc-note">Forces act one way along {seis.ui.dir}; the combinations with E take them reversed too. Accidental torsion is the ±5 % option on the page (208.5.1.3).</p>
+          </>)}
         </section>
       )}
       <p className="sa-calc-note">Check the load factors against your copy of NSCP 2015 Sec. 203 before relying on the combinations.</p>

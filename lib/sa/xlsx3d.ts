@@ -9,10 +9,15 @@ import { LOAD_CASES, comboText, type Combo, type LoadCase } from "./combos";
 import { describeLoad3, DOFS3 } from "./edit3d";
 import { stations3 } from "./diagram3d";
 
+import type { MemberDesign3 } from "./design3d";
+import type { RcDesign3 } from "./rc3d";
+import type { seis3Of } from "./seismic3d";
 export type Sa3BookInput = {
   name: string; date: string; version: string; model: Sa3Model; cases: Set<LoadCase>;
   caseRes: Partial<Record<LoadCase, Sa3Ok>>; combos: Combo[]; comboRes: Record<string, Sa3Ok>;
   shown: { label: string; res: Sa3Ok }; cache?: boolean;
+  /** v3.21.0 (SA-32): the steel and RC design over the LRFD combinations, and the seismic panel's result. */
+  steel?: MemberDesign3[] | null; rc?: RcDesign3 | null; seis?: ReturnType<typeof seis3Of>;
 };
 
 const NAVY = "FF1E2A3A", BLUE = "FF1F5FBF";
@@ -166,5 +171,40 @@ export async function buildSa3Workbook(d: Sa3BookInput, ExcelJS: typeof ExcelJSN
     di.getRow(r).values = [id, st.x / 1000, st.N / 1000, st.Vy / 1000, st.Vz / 1000, st.T / 1e6, st.My / 1e6, st.Mz / 1e6];
     fmt(di, r, [2], N3); fmt(di, r++, [3, 4, 5, 6, 7, 8], N3);
   }
+
+  const sheets = [su, no, me, lo, cr, co, re, di];
+  // ---------- Design (v3.21.0, SA-32): governing ratio of each designed member, LRFD, first order ----------
+  const steel = (d.steel ?? []).filter((q) => q.best), rcB = d.rc?.beams ?? [], rcC = d.rc?.cols ?? [];
+  if (steel.length || rcB.length || rcC.length) {
+    const de = wb.addWorksheet("Design", { ...page(true), views: [{ state: "frozen", ySplit: 3 }] });
+    de.columns = [{ width: 10 }, { width: 12 }, { width: 18 }, { width: 26 }, { width: 10 }, { width: 34 }, { width: 18 }, { width: 14 }];
+    title(de, "Member design, NSCP 2015, LRFD", "Steel: Chapter 5 about both axes (508.1). RC: Chapter 4; columns about both axes (reciprocal load or straight-line interaction). First-order forces.");
+    head(de, 3, ["Member", "Kind", "Section", "Bars", "Ratio", "Governs", "Clause", "Combination"]);
+    r = 4;
+    const row = (vals: (string | number)[]) => { de.getRow(r).values = vals; fmt(de, r, [5], N3); if ((vals[4] as number) > 1) de.getRow(r).getCell(5).font = { bold: true, color: { argb: "FFC0392B" } }; r++; };
+    for (const q of steel) { const g = q.best!.parts.find((p) => p.key === q.best!.governs); row([q.id, "Steel", q.props?.name ?? q.secKey ?? "", "", q.best!.ratio, g?.label ?? "", g?.clause ?? "", q.best!.combo]); }
+    for (const q of rcB) { const g = q.best.parts.find((p) => p.key === q.best.governs); row([q.id, "RC beam", `${q.sec.b}×${q.sec.h}, f'c ${q.sec.fc}`, `${q.bars.nb}-${q.bars.db} bottom, ${q.bars.nt}-${q.bars.dt} top, ${q.bars.ds} at ${q.bars.s}`, q.best.ratio, g?.label ?? "", g?.clause ?? "", q.best.combo]); }
+    for (const q of rcC) { const g = q.best.parts.find((p) => p.key === q.best.governs); row([q.id, "RC column", `${q.sec.b}×${q.sec.h}, f'c ${q.sec.fc}`, `${2 * q.bars.nf + 2 * q.bars.ns}-${q.bars.db}, ties ${q.bars.ds} at ${q.bars.s}`, q.best.ratio, g?.label ?? "", g?.clause ?? "", q.best.combo]); }
+    sheets.push(de);
+  }
+
+  // ---------- Seismic (v3.21.0, SA-32): the seismic panel's levels and drift ----------
+  if (d.seis?.res.ok) {
+    const sr = d.seis.res, ui = d.seis.ui, se = wb.addWorksheet("Seismic", page());
+    se.columns = [{ width: 14 }, { width: 14 }, { width: 14 }, { width: 16 }, { width: 14 }, { width: 12 }];
+    title(se, `Seismic forces along ${ui.dir}, NSCP 2015 Section 208, ${ui.proc === "rsa" ? "response spectrum (208.5.3)" : "static force procedure (208.5.2)"}`,
+      `V = ${sr.V.toFixed(2)} kN, T = ${sr.T.toFixed(3)} s, Ev = ${sr.Ev.toFixed(3)}, ρ = ${sr.rho.toFixed(2)}. Storey shear is a live running sum of the forces.`);
+    head(se, 3, ["Level h (m)", "Weight (kN)", `Force F${ui.dir.toLowerCase()} (kN)`, "Storey shear (kN)"]);
+    r = 4;
+    let vs = 0;
+    for (const l of sr.levels) { vs += l.F; se.getRow(r).values = [l.h, l.w, l.F, F(r === 4 ? `C${r}` : `D${r - 1}+C${r}`, vs)]; fmt(se, r++, [1, 2, 3, 4], N2); }
+    if (d.seis.drift) {
+      r += 1; se.getRow(r).getCell(1).value = "Storey drift, 208.6.4 and 208.6.5 (ΔM = 0.7RΔs, ρ = 1, cracked RC)"; se.getRow(r++).getCell(1).font = { bold: true };
+      head(se, r++, ["Level h (m)", "Storey height (m)", "Δs (mm)", "ΔM = 0.7RΔs (mm)", "Limit (mm)", "Check"]);
+      for (const q of d.seis.drift) { se.getRow(r).values = [q.h, q.hs, q.ds, q.dm, q.lim, q.ok ? "OK" : "Too much"]; fmt(se, r++, [1, 2, 3, 4, 5], N2); }
+    }
+    sheets.push(se);
+  }
+  for (const ws of sheets) ws.headerFooter = { oddFooter: `&L${d.name.replace(/&/g, "&&")}&C&A&RPage &P of &N` };
   return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;
 }
