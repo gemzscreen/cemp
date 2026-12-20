@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { IL_DEFAULT, ilOf } from "@/lib/sa/influence";
 import SaCalcSheet from "@/components/SaCalcSheet";
 import Sa3dCalcSheet from "@/components/Sa3dCalcSheet";
 import { analyse3, type Sa3Ok } from "@/lib/sa";
@@ -54,6 +55,10 @@ for (const [file, model, what] of jobs) {
     second: file === "portal-envelope" || file.startsWith("rc-") ? solveSecond(model, combos.filter((c) => c.method === "LRFD"), true) : null, secondReduce: true,
     modal: file.startsWith("rc-") || file.startsWith("frame-") ? modalOf(model, { selfWeight: true, factors: { D: 1, L: 0.25 } }, 6) : null, modalL: 0.25,
     seis: file.startsWith("rc-") || file.startsWith("frame-") ? seismic(model, { ...defaultSeis({ selfWeight: true, factors: { D: 1, L: 0.25 } }), method: "B" }) : null, seisOpts: { ...defaultSeis({ selfWeight: true, factors: { D: 1, L: 0.25 } }), method: "B" },
+    // v3.19.0 (SA-36): the influence line section, on the beam (mid-span M of the first span, P and w set) and the big frame
+    ...(() => { if (file !== "beam-all" && !file.startsWith("frame-")) return {}; const eng = toEngine(model);
+      const r = ilOf(eng, { ...IL_DEFAULT, open: true, kind: "section", member: eng.members[0].id, at: 0.5, comp: "M", P: file === "beam-all" ? 50 : 0, w: file === "beam-all" ? 4.8 : 0 });
+      return r && r.il.ok ? { infl: { ...r, il: r.il, P: file === "beam-all" ? 50 : 0, w: file === "beam-all" ? 4.8 : 0 }, engine: eng } : {}; })(),
     label: what === "env" ? "LRFD envelope" : what === "U2" ? "LRFD 2" : "All loads together, unfactored",
   }));
   writeFileSync(join(out, `${file}.html`), `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div class="sa sa-printing"><div class="sa-calc-wrap">${sheet}</div></div></body></html>`);

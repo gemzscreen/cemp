@@ -17,6 +17,7 @@ import { MODAL_DEFAULT, SECOND_DEFAULT, panelsToSave, parsePanels, seisDefault, 
 import { modalOf } from "@/lib/sa/modal";
 import SaSeismic from "@/components/SaSeismic";
 import SaInfluence from "@/components/SaInfluence";
+import { IL_DEFAULT, ilOf, type ILUi } from "@/lib/sa/influence";
 import { driftOf, seismic, withSeismic } from "@/lib/sa/seismic";
 import { solveSecond } from "@/lib/sa/second";
 import { steelChecksDam } from "@/lib/sa/stability";
@@ -90,8 +91,9 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const [so, setSo] = useState<SecondUi>(SECOND_DEFAULT);
   const [mo, setMo] = useState<ModalUi>(MODAL_DEFAULT);
   const [eq, setEq] = useState<SeisUi>(seisDefault);
-  const takePanels = (m: UModel): UModel => { const p = parsePanels(m.panels); setSo(p.second); setMo(p.modal); setEq(p.seis); const { panels: _p, ...rest } = m; void _p; return rest; };
-  const withPanels = (m: UModel): UModel => { const p = panelsToSave({ second: so, modal: mo, seis: eq }); return p ? { ...m, panels: p } : m; };
+  const [il, setIl] = useState<ILUi>(IL_DEFAULT); // v3.19.0 (SA-36): influence line settings, saved the same way
+  const takePanels = (m: UModel): UModel => { const p = parsePanels(m.panels); setSo(p.second); setMo(p.modal); setEq(p.seis); setIl(p.infl); const { panels: _p, ...rest } = m; void _p; return rest; };
+  const withPanels = (m: UModel): UModel => { const p = panelsToSave({ second: so, modal: mo, seis: eq, infl: il }); return p ? { ...m, panels: p } : m; };
 
   // Bring back the last model from this device (after mount, so the server render and the first client render match).
   useEffect(() => {
@@ -105,7 +107,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
     if (!ready || !restore) return;
     const t = setTimeout(() => draftSave(name, withPanels(model)), 400);
     return () => clearTimeout(t);
-  }, [model, name, ready, restore, so, mo, eq]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [model, name, ready, restore, so, mo, eq, il]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
     const nm = name.trim() || "Untitled frame";
@@ -166,6 +168,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const crackedShown = !!cracked && !!factors?.E;
   const engineModel = useMemo(() => toEngine(crackedShown && cracked ? cracked : model, factors), [model, factors, cracked, crackedShown]);
   const plainModel = useMemo(() => toEngine(model, factors), [model, factors]);
+  const ilRes = useMemo(() => ilOf(plainModel, il), [plainModel, il]); // shown on the page, the calc sheet and in Excel
   const envRes = useMemo(() => {
     if (!envMethod) return null;
     const runs = solveCombos(model, combos.filter((c) => c.method === envMethod));
@@ -221,6 +224,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
       const buf = await buildSaWorkbook({
         name: nm, date: longDate(), version: APP_VERSION, model, cases, caseRes, caseResCracked, combos, comboRes,
         shown: { label: env ? `${envMethod} envelope` : showLabel || "All loads together, unfactored", res: env ? null : ok, env },
+        infl: ilRes?.il.ok ? { label: ilRes.label, comp: ilRes.comp, il: ilRes.il, P: il.P, w: il.w } : undefined,
       }, ExcelJS);
       const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       const a = document.createElement("a");
@@ -591,7 +595,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         <SaModal model={model} ui={mo} setUi={setMo} res={modalRes} />
         <SaSeismic o={eq.o} setO={(o) => setEq((v) => ({ ...v, o }))} open={eq.open} setOpen={(open) => setEq((v) => ({ ...v, open }))} res={seisRes} applied={seisApplied} drift={driftRes}
           apply={() => { if (seisRes?.ok) upd((m) => ({ ...withSeismic(m, seisRes), design: { ...(m.design ?? DEFAULT_DESIGN), ev: seisRes.Ev, rho: seisRes.rho } })); }} />
-        <SaInfluence model={plainModel} />
+        <SaInfluence model={plainModel} ui={il} setUi={setIl} res={ilRes} />
       </>)}
 
       {hasSteel && (
@@ -628,7 +632,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
         <div className="sa-calc-wrap">
           <SaCalcSheet name={name.trim()} date={longDate()} version={APP_VERSION} model={model} ok={ok} env={env}
             label={env ? `${envMethod} envelope of ${env.n} combinations` : showLabel || "All loads together, unfactored"}
-            combos={combos} cases={cases} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} steel={steel} steelDam={damSteel?.runs ?? null} rc={rc} cols={cols} second={secondRuns} secondUsed={useSecond} secondReduce={so.reduce} modal={modalRes} modalL={mo.L} seis={seisRes} seisOpts={eq.o} />
+            combos={combos} cases={cases} only={showKey.startsWith("case:") ? (showKey.slice(5) as LoadCase) : null} steel={steel} steelDam={damSteel?.runs ?? null} rc={rc} cols={cols} second={secondRuns} secondUsed={useSecond} secondReduce={so.reduce} modal={modalRes} modalL={mo.L} seis={seisRes} seisOpts={eq.o} infl={ilRes?.il.ok ? { ...ilRes, il: ilRes.il, P: il.P, w: il.w } : null} engine={plainModel} />
         </div>
       )}
     </div>

@@ -5,6 +5,7 @@ import { parseModel } from "@/lib/sa/store";
 import { MODAL_DEFAULT, SECOND_DEFAULT, panelsToSave, parsePanels, seisDefault, type SaPanels } from "@/lib/sa/panels";
 import { PPM_MAX, pinchCam, type Cam } from "@/lib/sa/edit";
 import type { UModel } from "@/lib/sa/ui";
+import { IL_DEFAULT } from "@/lib/sa/influence";
 
 let fails = 0;
 const ok = (c: boolean, msg: string) => { console.log(`${c ? "ok  " : "FAIL"} ${msg}`); if (!c) fails++; };
@@ -17,7 +18,7 @@ const base: UModel = {
 
 // 1. nothing saved: defaults, and a plain model stays plain
 const d = parsePanels(undefined);
-ok(same(d.second, SECOND_DEFAULT) && same(d.modal, MODAL_DEFAULT) && same(d.seis, seisDefault()), "a model with no panel settings opens with the defaults");
+ok(same(d.second, SECOND_DEFAULT) && same(d.modal, MODAL_DEFAULT) && same(d.seis, seisDefault()) && same(d.infl, IL_DEFAULT), "a model with no panel settings opens with the defaults");
 ok(panelsToSave(d) === undefined, "default settings add nothing to the saved model");
 ok(!("panels" in parseModel(base)!), "a model saved before v3.15.0 reads back without panel settings");
 
@@ -26,11 +27,13 @@ const set: Required<SaPanels> = {
   second: { open: true, reduce: false, use: true },
   modal: { open: true, sw: true, L: 0.25, n: 9 },
   seis: { open: true, o: { zone: 4, soil: "SC", source: "B", km: 6.5, imp: "essential", sys: "st-smrf", method: "B", mass: { selfWeight: true, factors: { D: 1, L: 0.25 } }, rho: 1.1 } },
+  infl: { open: true, kind: "section", comp: "V", node: "", member: "AB", at: 0.25, path: ["AB"], P: 50, w: 4.8 }, // v3.19.0
 };
 const saved = JSON.parse(JSON.stringify({ format: "cemp-sa-model", name: "x", model: { ...base, panels: panelsToSave(set) } }));
 const back = parseModel(saved)!, p = parsePanels(back.panels);
 ok(same(p.second, set.second), "second-order panel: open, reduce stiffness off and use P-Δ results come back");
 ok(same(p.modal, set.modal), "modal panel: open, self-weight on, live share 0.25 and 9 modes come back");
+ok(same(p.infl, set.infl), "influence line panel: section V in AB at 0.25, load path, P = 50 kN and w = 4.8 kN/m come back (v3.19.0)");
 ok(same(p.seis, set.seis), "seismic panel: zone, soil SC, source B at 6.5 km, essential, steel SMRF, Method B, live share and ρ come back");
 const custom = parsePanels({ seis: { open: true, o: { ...set.seis.o, sys: "custom", R: 4.5, Ct: 0.0488 } } }).seis.o;
 ok(custom.sys === "custom" && custom.R === 4.5 && custom.Ct === 0.0488, "an Other system keeps its R and Ct");

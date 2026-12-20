@@ -2,6 +2,14 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.19.0: Structural Analysis, influence lines tidy-up, SA-36 (2026-12-20)
+
+- **Influence line settings saved** with the model: open or shut, response, component, node or member, the section's share of the length, the load path, and P and w. They're kept in your account, on this device, in the .json file and in the draft, and read back in range. A node or member that no longer exists falls back to the first support, node or member, and deleted members drop off the load path. Models saved before this version open with the defaults.
+- **Your own live load**: type a moving point load P (kN) and a uniform load w (kN/m) in the panel to get the largest and smallest effect. Largest = P × max(largest ordinate, 0) + w × positive area; smallest = P × min(smallest ordinate, 0) + w × negative area. So w is put only where the line has the sign wanted, which is how you find the pattern live load on a continuous beam. P and w are used as typed, downward. Factor them yourself.
+- **On the calc sheet and in Excel**: when the panel is open, the printed calc sheet gets a section with the drawing, the ordinates and areas, and the P and w working. The Excel file gets an "Influence line" sheet with the ordinates and areas as values, P and w as input cells, and the largest and smallest effects as live formulas, so a different load can be tried in Excel.
+- Checks: new `scripts/sa-il-use-check.ts` (24 checks). They cover a simply supported beam (RA = P + wL/2, mid-span M = PL/4 + wL²/8, and the same from a direct analysis); a two-span beam (w on the positive part of the mid-span M line equals w on span 1 only, and the support M from w on the negative part is −wL²/8); falling back when ids are gone; reading saved settings in range; and the Excel sheet recalculated in LibreOffice to the page's values. The print check now prints the influence line on the beam and frame sheets. All SA checks, print check, check-content, audit and build pass. Not tried in a real browser here.
+- Version numbers: this is SA-36 on the list but takes v3.19.0, the next number after SA-30. SA-31 to SA-35, if built, take the numbers after it.
+
 ## v3.18.0: Structural Analysis, response spectrum in 3D, SA-30 (2026-12-20)
 
 - **Response spectrum analysis** in the 3D seismic panel (Procedure: Response spectrum, NSCP 2015 Sec. 208.5.3; `rsa3` in `lib/sa/seismic3d.ts`). The design spectrum is Figure 208-3: Ca at T = 0, rising to 2.5 Ca at T0 = 0.2 Ts, flat to Ts = Cv / (2.5 Ca), then Cv / T, times I / R. The modes are those of the cracked structure (0.70 Ig RC columns, 0.35 Ig beams, 208.6.2), up to 30, with a note when they carry less than 90 % of the mass along the direction (208.5.3). Each mode's nodal forces are m·φ·Γ·Sa·g, and the storey shears are combined by CQC with 5 % damping.

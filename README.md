@@ -118,6 +118,7 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v3.16.0 | Structural Analysis: P-Δ and buckling in 3D (SA-28): second-order analysis and buckling factor λ for every LRFD combination, reduced stiffness, second-order forces in the steel checks 🔄 |
 | v3.17.0 | Structural Analysis: modal and seismic in 3D (SA-29): modal analysis, NSCP 208 static forces along X or Z with drift, forces put in as load case E 🔄 |
 | v3.18.0 | Structural Analysis: response spectrum in 3D (SA-30): Figure 208-3 spectrum, CQC, scaling to the static base shear, settings saved with the 3D model 🔄 |
+| v3.19.0 | Structural Analysis: influence lines tidy-up (SA-36): settings saved with the model, effect of your own P and w, influence line on the calc sheet and in Excel 🔄 |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |

@@ -74,3 +74,63 @@ export const deckOf = (m: SaModel) => m.members.filter((b) => {
   const A = m.nodes.find((n) => n.id === b.a)!, B = m.nodes.find((n) => n.id === b.b)!;
   return Math.abs(B.x - A.x) >= Math.abs(B.y - A.y);
 }).map((b) => b.id);
+
+// ---- v3.19.0 (SA-36): the panel's settings, saved with the model, and the effect of the user's own live load ----
+export type ILKind = ILTarget["kind"];
+export const IL_COMPS: Record<ILKind, string[]> = { reaction: ["Ry", "Rx", "Mz"], section: ["M", "V", "N"], disp: ["uy", "ux"] };
+export const IL_UNIT: Record<string, string> = { Ry: "kN", Rx: "kN", Mz: "kN·m", M: "kN·m", V: "kN", N: "kN", uy: "mm", ux: "mm" };
+export const IL_AREA: Record<string, string> = { Ry: "kN", Rx: "kN", Mz: "kN·m", M: "kN·m", V: "kN", N: "kN", uy: "mm·m", ux: "mm·m" };
+/** What the influence line panel shows. node and member may be "" (the first that fits); path null means the deck. */
+export type ILUi = { open: boolean; kind: ILKind; comp: string; node: string; member: string; at: number; path: string[] | null; P: number; w: number };
+export const IL_DEFAULT: ILUi = { open: false, kind: "reaction", comp: "Ry", node: "", member: "", at: 0.5, path: null, P: 0, w: 0 };
+
+const memLen = (m: SaModel, id: string) => {
+  const b = m.members.find((x) => x.id === id); if (!b) return 0;
+  const A = m.nodes.find((n) => n.id === b.a), B = m.nodes.find((n) => n.id === b.b);
+  return A && B ? Math.hypot(B.x - A.x, B.y - A.y) : 0;
+};
+/** The response and load path the settings point at, falling back to the first support, node or member that exists. */
+export function ilResolve(model: SaModel, ui: ILUi): { target: ILTarget | null; path: string[]; label: string } {
+  const supported = model.supports.map((s) => s.node);
+  const path = (ui.path ?? deckOf(model)).filter((id) => model.members.some((m) => m.id === id));
+  const comp = IL_COMPS[ui.kind].includes(ui.comp) ? ui.comp : IL_COMPS[ui.kind][0];
+  let target: ILTarget | null = null;
+  if (ui.kind === "section") {
+    const mem = model.members.find((m) => m.id === ui.member) ?? model.members[0];
+    if (mem) target = { kind: "section", member: mem.id, x: ui.at * memLen(model, mem.id), comp: comp as "N" | "V" | "M" };
+  } else {
+    const pool = ui.kind === "reaction" ? supported : model.nodes.map((n) => n.id);
+    const node = pool.includes(ui.node) ? ui.node : pool[0] ?? "";
+    if (node) target = ui.kind === "reaction" ? { kind: "reaction", node, comp: comp as "Rx" | "Ry" | "Mz" } : { kind: "disp", node, comp: comp as "ux" | "uy" };
+  }
+  const label = !target ? "" : target.kind === "section" ? `${target.comp} in ${target.member} at ${(target.x / 1000).toFixed(3)} m` : `${target.comp} at ${target.node}`;
+  return { target, path, label };
+}
+/** The line for the settings, or null when the panel is shut or nothing can be drawn. */
+export function ilOf(model: SaModel, ui: ILUi): { il: IL; label: string; comp: string; path: string[] } | null {
+  if (!ui.open) return null;
+  const r = ilResolve(model, ui);
+  if (!r.target || !r.path.length) return null;
+  return { il: influence(model, r.path, r.target), label: r.label, comp: r.target.comp, path: r.path };
+}
+
+/** Largest and smallest effect of one moving point load P (kN) and a uniform load w (kN/m) that can be put on any
+ *  part of the path or left off: the point load sits at the largest (or smallest) ordinate, and w covers only the
+ *  parts where the line has the sign wanted. Each is zero when no position helps. */
+export function ilEffect(il: Extract<IL, { ok: true }>, P: number, w: number) {
+  const max = P * Math.max(il.max.v, 0) + w * Math.max(il.pos, 0), min = P * Math.min(il.min.v, 0) + w * Math.min(il.neg, 0);
+  return { max, min, pMax: P * Math.max(il.max.v, 0), pMin: P * Math.min(il.min.v, 0), wMax: w * Math.max(il.pos, 0), wMin: w * Math.min(il.neg, 0) };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const fin = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
+/** Reads saved settings back, keeping everything in range. Ids that no longer exist fall back when the line is drawn. */
+export function parseILUi(v: unknown): ILUi {
+  if (!isObj(v)) return { ...IL_DEFAULT };
+  const d = IL_DEFAULT;
+  const kind: ILKind = v.kind === "section" || v.kind === "disp" ? v.kind : "reaction";
+  const comp = typeof v.comp === "string" && IL_COMPS[kind].includes(v.comp) ? v.comp : IL_COMPS[kind][0];
+  const str = (x: unknown) => (typeof x === "string" ? x.slice(0, 40) : "");
+  const path = Array.isArray(v.path) ? v.path.filter((x): x is string => typeof x === "string").slice(0, 500).map((x) => x.slice(0, 40)) : null;
+  return { open: typeof v.open === "boolean" ? v.open : d.open, kind, comp, node: str(v.node), member: str(v.member), at: fin(v.at, 0, 1, d.at), path, P: fin(v.P, 0, 1e6, 0), w: fin(v.w, 0, 1e6, 0) };
+}
