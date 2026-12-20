@@ -19,7 +19,8 @@ export function cases3(m: Sa3Model): Set<LoadCase> {
   if (m.selfWeight && m.members.length) s.add("D"); // v3.12.0
   return s;
 }
-export const combos3 = (m: Sa3Model, o: DesignOpts = DEFAULT_DESIGN): Combo[] => combosForCases(cases3(m), o);
+/** v3.17.0: Ev and ρ come from the model when the seismic panel set them. */
+export const combos3 = (m: Sa3Model, o: DesignOpts = { ...DEFAULT_DESIGN, ...(m.design ?? {}) }): Combo[] => combosForCases(cases3(m), o);
 
 /** The model with every load multiplied by its case's factor; loads whose factor is 0 or missing are left out. */
 export function factor3(m0: Sa3Model, f: Factors): Sa3Model {

@@ -36,13 +36,17 @@ export function parse3(x: unknown): Sa3Model | null {
     })),
     supports: supports.filter((s) => str(s.node)).map((s) => ({ node: s.node as string,
       ...Object.fromEntries((["ux", "uy", "uz", "rx", "ry", "rz"] as const).flatMap((k) => { const v = fix(s[k]); return v != null ? [[k, v]] : []; })) })),
-    loads: loads.filter((l) => str(l.node)).map((l) => ({ node: l.node as string, ...pick(l, ["Fx", "Fy", "Fz", "Mx", "My", "Mz"]), ...lc(l.lc) })),
+    loads: loads.filter((l) => str(l.node)).map((l) => ({ node: l.node as string, ...pick(l, ["Fx", "Fy", "Fz", "Mx", "My", "Mz"]), ...lc(l.lc), ...(l.src === "eq" ? { src: "eq" as const } : {}) })),
     memberLoads: (memberLoads ?? []).filter((l) => str(l.member)).map((l) => ({ member: l.member as string, axes: l.axes === "global" ? "global" as const : "local" as const,
       // v3.12.0: point loads (at, Px, Py, Pz) and partial or trapezoidal loads (from, to, wx2, wy2, wz2); zero end values are kept
       ...(l.kind === "point" ? { kind: "point" as const, ...(num(l.at) ? { at: l.at } : {}), ...pick(l, ["Px", "Py", "Pz"]) }
         : { ...pick(l, ["wx", "wy", "wz"]), ...Object.fromEntries((["wx2", "wy2", "wz2", "from", "to"] as const).flatMap((k) => (num(l[k]) ? [[k, l[k]]] : []))) }),
       ...lc(l.lc) })),
     ...(o.selfWeight === true ? { selfWeight: true } : {}),
+    // v3.17.0: Ev (0 to 1) and ρ (1 to 1.5) set by the seismic panel
+    ...(() => { const d = o.design as Record<string, unknown> | undefined; if (!d || typeof d !== "object") return {};
+      const out = { ...(num(d.ev) && d.ev >= 0 && d.ev <= 1 ? { ev: d.ev } : {}), ...(num(d.rho) && d.rho >= 1 && d.rho <= 1.5 ? { rho: d.rho } : {}) };
+      return Object.keys(out).length ? { design: out } : {}; })(),
   };
 }
 /** The object that is stored: the model with its format mark. */
