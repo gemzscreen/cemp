@@ -4,25 +4,30 @@
 // in X or Z, the storey drift, and puts the forces in as load case E (replacing the ones it put in before), with Ev and
 // ρ for the earthquake combinations. The maths is in lib/sa/modal3d.ts and lib/sa/seismic3d.ts; the 2D panel's tables
 // and working text are reused (components/SaSeismic.tsx).
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Sa3Model } from "@/lib/sa/frame3d";
 import { modal3 } from "@/lib/sa/modal3d";
-import { drift3, seismic3, withSeismic3, withoutSeismic3, type SeisDir } from "@/lib/sa/seismic3d";
-import { IMPORTANCE, SOILS, SOIL_LABEL, SYSTEMS, defaultSeis, type SeisOpts, type Soil, type Source } from "@/lib/sa/seismic";
+import { drift3, rsa3, seismic3, withSeismic3, withoutSeismic3, type SeisDir } from "@/lib/sa/seismic3d";
+import { IMPORTANCE, SOILS, SOIL_LABEL, SYSTEMS, type SeisOpts, type Soil, type Source } from "@/lib/sa/seismic";
+import type { Seis3Ui } from "@/lib/sa/panels";
 import { DriftTable, SeisTable, seisSteps } from "./SaSeismic";
 
 const f = (x: number, d = 3) => (Number.isFinite(x) ? x.toFixed(d) : "–");
 const pct = (x: number) => `${(x * 100).toFixed(1)} %`;
 
-export default function Sa3dSeismic({ model, edit, say }: { model: Sa3Model; edit: (fn: (m: Sa3Model) => Sa3Model) => void; say: (msg: string) => void }) {
-  const [o, setO] = useState<SeisOpts>(() => defaultSeis({ selfWeight: !!model.selfWeight, factors: { D: 1, L: 0 } }));
-  const [dir, setDir] = useState<SeisDir>("X"), [showModal, setShowModal] = useState(false), [showSeis, setShowSeis] = useState(false);
-  const set = (p: Partial<SeisOpts>) => setO((q) => ({ ...q, ...p }));
+/** v3.18.0 (SA-30): the settings live in the editor (ui, setUi) so they're saved with the model; response spectrum. */
+export default function Sa3dSeismic({ model, edit, say, ui, setUi }: { model: Sa3Model; edit: (fn: (m: Sa3Model) => Sa3Model) => void; say: (msg: string) => void; ui: Seis3Ui; setUi: (u: Seis3Ui) => void }) {
+  const { o, dir, modal: showModal, open: showSeis, proc, frac } = ui;
+  const setU = (p: Partial<Seis3Ui>) => setUi({ ...ui, ...p });
+  const set = (p: Partial<SeisOpts>) => setU({ o: { ...o, ...p } });
+  const setDir = (d: SeisDir) => setU({ dir: d }), setShowModal = (b: boolean) => setU({ modal: b }), setShowSeis = (b: boolean) => setU({ open: b });
   const sys = SYSTEMS.find((s) => s.key === o.sys);
   // the panel's own forces are left out while working out new ones
   const clean = useMemo(() => withoutSeismic3(model), [model]);
   const md = useMemo(() => (showModal ? modal3(clean, o.mass, 12) : null), [showModal, clean, o.mass]);
-  const res = useMemo(() => (showSeis ? seismic3(clean, o, dir) : null), [showSeis, clean, o, dir]);
+  const stat = useMemo(() => (showSeis ? seismic3(clean, o, dir) : null), [showSeis, clean, o, dir]);
+  const dyn = useMemo(() => (showSeis && proc === "rsa" ? rsa3(clean, o, dir, frac) : null), [showSeis, proc, clean, o, dir, frac]);
+  const res = proc === "rsa" ? dyn : stat;
   const drift = useMemo(() => { if (!res?.ok) return null; const d = drift3(clean, res); return d.ok ? d.rows : null; }, [res, clean]);
   const mine = model.loads.filter((l) => l.src === "eq"), applied = !!res?.ok && mine.length === res.loads.length
     && res.loads.every((l) => mine.some((x) => x.node === l.node && Math.abs((x.Fx ?? 0) - (l.Fx ?? 0)) < 1e-6 && Math.abs((x.Fz ?? 0) - (l.Fz ?? 0)) < 1e-6));
@@ -51,6 +56,8 @@ export default function Sa3dSeismic({ model, edit, say }: { model: Sa3Model; edi
       <label className="sa-sw"><input type="checkbox" checked={showSeis} onChange={(e) => setShowSeis(e.target.checked)} /> Work out the seismic forces (static procedure, Sec. 208.5.2)</label>
       {showSeis && (<>
         <div className="sa-modal-row">
+          <label className="sa-pair">Procedure <select value={proc} onChange={(e) => setU({ proc: e.target.value as Seis3Ui["proc"] })}><option value="static">Static force (208.5.2)</option><option value="rsa">Response spectrum (208.5.3)</option></select></label>
+          {proc === "rsa" && <label className="sa-pair">Structure <select value={frac} onChange={(e) => setU({ frac: +e.target.value === 1 ? 1 : 0.9 })}><option value={0.9}>Regular (scale to 90 % of static V)</option><option value={1}>Irregular (scale to 100 %)</option></select></label>}
           <label className="sa-pair">Direction <select value={dir} onChange={(e) => setDir(e.target.value as SeisDir)}><option value="X">Along X</option><option value="Z">Along Z</option></select></label>
           <label className="sa-pair">Zone <select value={o.zone} onChange={(e) => set({ zone: +e.target.value as 2 | 4 })}><option value={4}>4 (Z = 0.40)</option><option value={2}>2 (Z = 0.20)</option></select></label>
           <label className="sa-pair">Soil <select value={o.soil} onChange={(e) => set({ soil: e.target.value as Soil })}>{SOILS.map((s) => <option key={s} value={s}>{SOIL_LABEL[s]}</option>)}</select></label>
@@ -70,8 +77,22 @@ export default function Sa3dSeismic({ model, edit, say }: { model: Sa3Model; edi
           <label className="sa-pair">Period <select value={o.method} onChange={(e) => set({ method: e.target.value as "A" | "B" })}><option value="A">Method A (Ct hn^¾)</option><option value="B">Method B (modal analysis, capped)</option></select></label>
         </div>
         {res && !res.ok && <p className="err">{res.reason}</p>}
+        {proc === "rsa" && dyn?.ok && (<>
+          <ul className="sa-steel-steps">
+            <li>Spectrum, Figure 208-3: Ca = {f(dyn.Ca, 3)}, Cv = {f(dyn.Cv, 3)}; Ts = Cv / 2.5Ca = {f(dyn.Cv / (2.5 * dyn.Ca), 3)} s, T0 = 0.2Ts = {f((0.2 * dyn.Cv) / (2.5 * dyn.Ca), 3)} s; each mode&apos;s Sa times I / R = {f(dyn.I, 2)} / {f(dyn.R, 2)}.</li>
+            <li>{dyn.modes.length} modes of the cracked structure (208.6.2), carrying {pct(dyn.share)} of the mass along {dir}; modal forces m·φ·Γ·Sa·g, storey shears combined by CQC with 5 % damping.</li>
+            <li>Dynamic base shear {f(dyn.Vdyn, 2)} kN; static base shear {f(dyn.Vstatic, 2)} kN (208.5.2, the settings above); {frac === 1 ? "100" : "90"} % of it is {f(dyn.target, 2)} kN, so the scale is {f(dyn.scale, 3)}{dyn.scale > 1 ? " (raised to the floor, 208.5.3.5)" : " (no raise needed; the dynamic shear isn't reduced)"}. Design base shear V = {f(dyn.V, 2)} kN.</li>
+          </ul>
+          <div className="tb-table"><table>
+            <thead><tr><th>Mode</th><th>T (s)</th><th>Sa (g)</th><th>Γ</th><th>Mass along {dir}</th><th>Modal base shear (kN)</th></tr></thead>
+            <tbody>{dyn.modes.filter((q) => q.share >= 0.001).map((q) => <tr key={q.n}><td>{q.n}</td><td>{f(q.T, 4)}</td><td>{f(q.Sa, 3)}</td><td>{f(q.gamma, 3)}</td><td>{pct(q.share)}</td><td>{f(Math.abs(q.V), 2)}</td></tr>)}</tbody>
+          </table></div>
+          <p className="fine">Modes with less than 0.1 % of the mass along {dir} are left out of this table but kept in the sums. The storey forces below are the differences between the combined storey shears, scaled, and shared by the nodes&apos; weights. Check the scaling rule (208.5.3.5) and whether your structure counts as regular (208.4.4) against your code copy.</p>
+        </>)}
+        {proc === "static" && res?.ok && stat?.ok && (<>
+          <ul className="sa-steel-steps">{seisSteps(stat as never, o).map((t, i) => <li key={i}>{dir === "Z" ? t.replace("most X mass", "most Z mass") : t}</li>)}</ul>
+        </>)}
         {res?.ok && (<>
-          <ul className="sa-steel-steps">{seisSteps(res as never, o).map((t, i) => <li key={i}>{dir === "Z" ? t.replace("most X mass", "most Z mass") : t}</li>)}</ul>
           <div className="tb-table"><SeisTable s={res as never} /></div>
           {res.notes.map((t, i) => <p key={i} className="err">{t}</p>)}
           {drift && <>
@@ -79,7 +100,7 @@ export default function Sa3dSeismic({ model, edit, say }: { model: Sa3Model; edi
             <div className="tb-table"><DriftTable rows={drift} /></div>
             <p className="fine">Δs from the design forces alone with ρ = 1 and cracked RC stiffness (208.6.2), the largest movement along {dir} at each level; ΔM = 0.7RΔs (208-21); limit {res.T < 0.7 ? "0.025" : "0.020"} × storey height because T {res.T < 0.7 ? "<" : "≥"} 0.7 s. P-Δ is not added to these drifts.</p>
           </>}
-          {res.skipped > 0 && <p className="fine">{f(res.skipped, 2)} kN of weight sits at the base level and is left out of W.</p>}
+          {"skipped" in res && res.skipped > 0 && <p className="fine">{f(res.skipped, 2)} kN of weight sits at the base level and is left out of W.</p>}
           <div className="sa-modal-row">
             <button type="button" className="chip on" onClick={() => { const s = res; edit((m) => withSeismic3(m, s)); say(`Put in ${f(s.V, 2)} kN of seismic force along ${dir} as load case E, at ${s.loads.length} nodes, with Ev = ${f(s.Ev, 3)} and ρ = ${f(s.rho, 2)} for the earthquake combinations.`); }}>{applied ? "Put them in again" : "Put these in as load case E"}</button>
             {mine.length > 0 && <button type="button" className="chip" onClick={() => { edit(withoutSeismic3); say(`Took out the ${mine.length} seismic forces the panel put in.`); }}>Take the seismic forces out</button>}

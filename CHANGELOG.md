@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.18.0: Structural Analysis, response spectrum in 3D, SA-30 (2026-12-20)
+
+- **Response spectrum analysis** in the 3D seismic panel (Procedure: Response spectrum, NSCP 2015 Sec. 208.5.3; `rsa3` in `lib/sa/seismic3d.ts`). The design spectrum is Figure 208-3: Ca at T = 0, rising to 2.5 Ca at T0 = 0.2 Ts, flat to Ts = Cv / (2.5 Ca), then Cv / T, times I / R. The modes are those of the cracked structure (0.70 Ig RC columns, 0.35 Ig beams, 208.6.2), up to 30, with a note when they carry less than 90 % of the mass along the direction (208.5.3). Each mode's nodal forces are m·φ·Γ·Sa·g, and the storey shears are combined by CQC with 5 % damping.
+- **Scaling** (208.5.3.5): the dynamic base shear is raised, when it's lower, to 90 % of the static base shear (Regular) or 100 % (Irregular), using the static settings above it. It is never lowered. Gemz to check the rule and what counts as regular (208.4.4) against his code copy.
+- **Storey forces from the dynamic analysis**: the differences between the combined storey shears, scaled and shared by the nodes' weights. They go in as load case E with the same button as the static forces, with Ev and ρ, and the storey drift is worked out from them.
+- **3D seismic panel settings saved** with the 3D model: modal on or off, seismic on or off, procedure, direction, regular or irregular, and every seismic input. They're kept in your account, on this device, in the .json file and in the draft, and read back in range. Models saved before this version open with the defaults.
+- **Fix**: the 3D modal analysis now returns only as many modes as there are free movements with mass. Before this it could list extra round-off modes with T ≈ 0 on small models.
+- Checks: new `scripts/sa-3d-rsa-check.ts` (26 checks). They cover the spectrum's branches; CQC (full correlation at equal frequencies, close to SRSS far apart); a single weight on a cantilever (V = W·Sa(T)·I/R exactly, all the mass in one mode); the steel building both ways (mass share, storey forces adding up to V, base reactions, drift, 90 % and 100 % scaling, never lowered); and saving the settings. All SA checks, print check, check-content, audit and build pass. Not tried in a real browser here.
+
 ## v3.17.0: Structural Analysis, modal and seismic in 3D, SA-29 (2026-12-20)
 
 - **Modal analysis in the 3D editor** (new panel "Modal analysis and seismic forces", `lib/sa/modal3d.ts`): periods, frequencies, the main direction and the effective mass in X, Z and Y for up to 12 modes, with running totals (90 % shown in green). Mass comes from the dead loads, a share of the live load and, if ticked, self-weight. It is lumped at the nodes as the downward reactions the loads would make with every node held (so a uniform load gives wL/2 to each end), and acts along X, Y and Z. Rotations carry no mass. Members aren't split: with the mass at the nodes, each member's stiffness is exact.
