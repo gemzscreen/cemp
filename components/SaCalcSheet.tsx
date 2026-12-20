@@ -19,15 +19,19 @@ import { G_MM, type Modal } from "@/lib/sa/modal";
 import { ModalTable } from "@/components/SaModal";
 import { DriftTable, SeisTable, seisSteps } from "@/components/SaSeismic";
 import { driftOf, type Seis, type SeisOpts } from "@/lib/sa/seismic";
+import { ILSvg, ilSummary, ilUseLines } from "@/components/SaInfluence";
+import type { IL } from "@/lib/sa/influence";
+import type { SaModel } from "@/lib/sa";
 import { W_GRADES } from "@/lib/sa/steel";
 import { DAM_NOTE, damRows, type DamRun } from "@/lib/sa/stability";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
 const kN = (n: number) => n / 1000, kNm = (n: number) => n / 1e6;
 
-export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only, steel, steelDam, rc, cols, second, secondUsed, secondReduce, modal, modalL, seis, seisOpts }: {
+export default function SaCalcSheet({ name, date, version, model, ok, env, label, combos, cases, only, steel, steelDam, rc, cols, second, secondUsed, secondReduce, modal, modalL, seis, seisOpts, infl, engine }: {
   name: string; date: string; version: string; model: UModel; ok: SaOk; env: Env | null; label: string;
   combos: Combo[]; cases: Set<LoadCase>; only: LoadCase | null; steel?: MemberDesign[] | null; steelDam?: DamRun[] | null; rc?: RcDesign[] | null; cols?: ColDesign[] | null; second?: SecondRun[] | null; secondUsed?: boolean; secondReduce?: boolean; modal?: Modal | null; modalL?: number; seis?: Seis | null; seisOpts?: SeisOpts;
+  infl?: { il: Extract<IL, { ok: true }>; label: string; comp: string; path: string[]; P: number; w: number } | null; engine?: SaModel; // v3.19.0 (SA-36)
 }) {
   const sup = new Set(model.supports.map((s) => s.node));
   const len = (id: string) => {
@@ -274,6 +278,18 @@ export default function SaCalcSheet({ name, date, version, model, ok, env, label
             {seis.notes.map((t, i) => <p key={i}>{t}</p>)}
             {(() => { const d = driftOf(model, seis); return d.ok ? <><h3>Storey drift, Sec. 208.6.4 and 208.6.5 (ΔM = 0.7RΔs, ρ = 1, cracked RC)</h3><DriftTable rows={d.rows} className="sa-calc-tbl" /></> : null; })()}
             <p>Forces act in +X; the combinations with E also take them reversed. The combinations use E = ρEh + Ev with the ρ and Ev above. Accidental torsion is not included in this 2D procedure.</p>
+          </section>
+        );
+      })()}
+      {infl && engine && (() => {
+        const n = (combos.length > 0 ? 5 : 4) + (steel && steel.some((d) => d.best) ? 1 : 0) + (rc && rc.length > 0 ? 1 : 0) + (cols && cols.length > 0 ? 1 : 0) + (second && second.length > 0 ? 1 : 0) + (modal && modal.ok ? 1 : 0) + (seis && seis.ok && seisOpts ? 1 : 0);
+        return (
+          <section>
+            <h2>{n}. Influence line: {infl.label}</h2>
+            <p>A 1 kN downward load is moved along {infl.path.join(", ")}; the frame is solved with the load at the ends and midpoints of 12 equal parts of each member (and at the section), and areas are by Simpson&apos;s rule.</p>
+            <div className="sa-calc-steelm"><ILSvg model={engine} il={infl.il} width={300} height={200} label={infl.label} /></div>
+            {ilSummary(infl.il, infl.comp).map((t) => <p key={t}>{t}</p>)}
+            {ilUseLines(infl.il, infl.comp, infl.P, infl.w).map((t) => <p key={t}><b>{t}</b></p>)}
           </section>
         );
       })()}

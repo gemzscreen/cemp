@@ -3,11 +3,12 @@
 // strips from the model it edits (so they never become undo steps) and adds back when it saves. Everything read
 // back is checked and kept in range, so an old or hand-edited file can't break the page.
 import { IMPORTANCE, SOILS, SYSTEMS, defaultSeis, type SeisOpts, type Soil, type Source } from "./seismic";
+import { IL_DEFAULT, parseILUi, type ILUi } from "./influence";
 
 export type ModalUi = { open: boolean; sw: boolean | null; L: number; n: number };
 export type SecondUi = { open: boolean; reduce: boolean; use: boolean };
 export type SeisUi = { open: boolean; o: SeisOpts };
-export type SaPanels = { second?: SecondUi; modal?: ModalUi; seis?: SeisUi };
+export type SaPanels = { second?: SecondUi; modal?: ModalUi; seis?: SeisUi; infl?: ILUi }; // infl: v3.19.0 (SA-36)
 
 export const SECOND_DEFAULT: SecondUi = { open: false, reduce: true, use: false };
 export const MODAL_DEFAULT: ModalUi = { open: false, sw: null, L: 0, n: 6 };
@@ -49,7 +50,7 @@ export function parseSeisUi(v: unknown): SeisUi {
 /** Reads saved panel settings; panels not saved come back as their defaults. */
 export function parsePanels(v: unknown): Required<SaPanels> {
   const o = obj(v) ?? {};
-  return { second: parseSecond(o.second), modal: parseModalUi(o.modal), seis: parseSeisUi(o.seis) };
+  return { second: parseSecond(o.second), modal: parseModalUi(o.modal), seis: parseSeisUi(o.seis), infl: parseILUi(o.infl) };
 }
 /** What the editor saves: only the panels that differ from their defaults, so plain models stay as they were. */
 export function panelsToSave(p: Required<SaPanels>): SaPanels | undefined {
@@ -57,6 +58,7 @@ export function panelsToSave(p: Required<SaPanels>): SaPanels | undefined {
   if (!same(p.second, SECOND_DEFAULT)) out.second = p.second;
   if (!same(p.modal, MODAL_DEFAULT)) out.modal = p.modal;
   if (!same(p.seis, seisDefault())) out.seis = p.seis;
+  if (!same(p.infl, IL_DEFAULT)) out.infl = p.infl;
   return Object.keys(out).length ? out : undefined;
 }
 

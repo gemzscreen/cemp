@@ -8,6 +8,7 @@ import type ExcelJSNS from "exceljs";
 import type { SaOk } from "@/lib/sa";
 import { LOAD_CASES, comboText, type Combo, type Env, type LoadCase } from "./combos";
 import { DIR_LABEL, SUPPORT_LABEL, type UModel } from "./ui";
+import { IL_AREA, IL_UNIT, ilEffect, type IL } from "./influence";
 
 export type SaBookInput = {
   name: string; date: string; version: string;
@@ -16,6 +17,7 @@ export type SaBookInput = {
   caseResCracked?: Partial<Record<LoadCase, SaOk>>; // v3.5.1: the same with cracked RC (NSCP 208.6.2), used by combinations with E
   combos: Combo[]; comboRes: Record<string, SaOk>;
   shown: { label: string; res: SaOk | null; env: Env | null };
+  infl?: { label: string; comp: string; il: Extract<IL, { ok: true }>; P: number; w: number }; // v3.19.0 (SA-36)
   cache?: boolean;
 };
 
@@ -230,6 +232,32 @@ export async function buildSaWorkbook(d: SaBookInput, ExcelJS: typeof ExcelJSNS)
       D.x.forEach((x, i) => { dg.getRow(r).values = [b.id, x / 1000, kN(D.N[i]), kN(D.V[i]), kNm(D.M[i]), D.v[i]]; fmt(dg, r++, [2, 3, 4, 5, 6], N3); });
     }
   }
-  for (const ws of [su, no, me, sp, lo, cr, co, re, dg]) ws.headerFooter = { oddFooter: `&L${d.name.replace(/&/g, "&&")}&C&A&RPage &P of &N` };
+  // ---------- Influence line (v3.19.0, SA-36) ----------
+  // Ordinates and areas are values from the solver; P and w are input cells and the largest and smallest effects are
+  // live formulas, so a different live load can be tried in Excel.
+  const sheets = [su, no, me, sp, lo, cr, co, re, dg];
+  if (d.infl) {
+    const { il, comp, P, w } = d.infl, u = IL_UNIT[comp] ?? "", au = IL_AREA[comp] ?? "";
+    const ws = wb.addWorksheet("Influence line", page());
+    ws.columns = [{ width: 34 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }];
+    title(ws, `Influence line: ${d.infl.label}`, "A 1 kN downward load moved along the load path; value of the response for the load at each point.");
+    const rows: [string, number, string][] = [
+      ["Largest ordinate (per kN)", il.max.v, u], ["Smallest ordinate (per kN)", il.min.v, u],
+      ["Positive area (per kN/m)", il.pos, au], ["Negative area (per kN/m)", il.neg, au], ["Total area (per kN/m)", il.total, au],
+      ["Your moving load P (kN)", P, "kN"], ["Your uniform load w (kN/m)", w, "kN/m"],
+    ];
+    rows.forEach(([k, v, un], i) => { ws.getRow(4 + i).values = [k, v, un]; fmt(ws, 4 + i, [2], i < 5 ? N4 : N2); });
+    for (const c of ["B9", "B10"]) ws.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF5D6" } };
+    const e = ilEffect(il, P, w);
+    ws.getRow(11).values = ["Largest effect = P·max(ordinate,0) + w·positive area", F("B9*MAX(B4,0)+B10*MAX(B6,0)", e.max), u];
+    ws.getRow(12).values = ["Smallest effect = P·min(ordinate,0) + w·negative area", F("B9*MIN(B5,0)+B10*MIN(B7,0)", e.min), u];
+    fmt(ws, 11, [2], N3); fmt(ws, 12, [2], N3);
+    ws.getCell("B11").font = { bold: true, color: { argb: BLUE } }; ws.getCell("B12").font = { bold: true, color: { argb: BLUE } };
+    head(ws, 14, ["Member (load on)", "s (m)", "x (m)", "y (m)", `Value (${u} per kN)`]);
+    let q = 15;
+    for (const mm of il.members) for (const pt of mm.pts) { ws.getRow(q).values = [mm.id, pt.s / 1000, pt.x / 1000, pt.y / 1000, pt.v]; fmt(ws, q, [2, 3, 4], N3); fmt(ws, q++, [5], N4); }
+    sheets.push(ws);
+  }
+  for (const ws of sheets) ws.headerFooter = { oddFooter: `&L${d.name.replace(/&/g, "&&")}&C&A&RPage &P of &N` };
   return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;
 }

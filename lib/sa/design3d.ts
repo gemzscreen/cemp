@@ -210,7 +210,7 @@ export function from2d(m: UModel): { model: Sa3Model; unsupported: string[] } {
       id: b.id, a: b.a, b: b.b, E: b.E, G: b.E / 2.6, A: b.A, Iz: I, Iy: st?.Iy ?? I, J: st?.J ?? 2 * I,
       // 2D local y is local x turned 90° anticlockwise; the 3D rule points y up, so members drawn leftwards turn 180°
       ...(cx < -1e-9 ? { roll: 180 } : {}), ...(b.ra ? { ra: true } : {}), ...(b.rb ? { rb: true } : {}), g: b.g ?? DEFAULT_GAMMA,
-      ...(b.sec ? { sec: b.sec } : {}), ...(b.kx != null ? { kx: b.kx } : {}), ...(b.ly ? { ly: b.ly * 1000 } : {}), ...(b.lb ? { lb: b.lb * 1000 } : {}),
+      ...(b.sec ? { sec: b.sec } : {}), ...(b.rc ? { rc: b.rc } : {}), ...(b.col ? { col: b.col } : {}), ...(b.kx != null ? { kx: b.kx } : {}), ...(b.ly ? { ly: b.ly * 1000 } : {}), ...(b.lb ? { lb: b.lb * 1000 } : {}),
     };
   });
   const sup = new Map(m.supports.map((s) => [s.node, SUP2[s.kind]]));

@@ -19,6 +19,7 @@ import type { Sa3Model } from "@/lib/sa/frame3d";
 import { CASE_LABEL, comboText, LOAD_CASES } from "@/lib/sa/combos";
 import { accTorsion3, cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3, type Run3 } from "@/lib/sa/design3d";
 import { SEG3, solveSecond3, type SecondRun3 } from "@/lib/sa/second3";
+import { rcChecks3 } from "@/lib/sa/rc3d";
 import Sa3dViewer, { COLOUR_BY, type ColourBy, type Diagram } from "./Sa3dViewer";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
@@ -164,6 +165,8 @@ export function Design3({ model, has, combos, sel, onSelect }: { model: Paramete
   const failed = runs.filter((r) => !r.res.ok);
   const steel = (des ?? []).filter((d): d is MemberDesign3 & { best: NonNullable<MemberDesign3["best"]> } => !!d.best);
   const pick = sel ? steel.find((d) => d.id === sel) : undefined;
+  // v3.20.0 (SA-31): RC beams and columns, from the same runs (second order when ticked above)
+  const rc = useMemo(() => (model.members.some((b) => /^RC\d+x\d+-\d+$/.test(b.sec ?? "")) ? rcChecks3(model, runs, so.use && !!second) : undefined), [model, runs, so.use, second]);
   return (
     <>
       <p className="fine">Load cases in this model: {LOAD_CASES.filter((k) => has.has(k)).map((k) => CASE_LABEL[k]).join(", ")}. {combos.length} NSCP 2015 combinations (203.3.1 LRFD and 203.4.1 ASD, lateral loads both ways), each solved as its own factored model.</p>
@@ -180,7 +183,7 @@ export function Design3({ model, has, combos, sel, onSelect }: { model: Paramete
           <p className="fine">From: the combination that gives the largest Mz. Click a row to see the member.</p>
         </div>
       )}
-      {des === null ? <p className="fine">The steel checks need every LRFD combination to solve.</p> : steel.length === 0 ? <p className="fine">No member in this model has a steel library section, so there are no steel checks.</p> : (
+      {des === null ? <p className="fine">The steel checks need every LRFD combination to solve.</p> : steel.length === 0 ? (rc ? null : <p className="fine">No member in this model has a steel or RC library section, so there are no design checks.</p>) : (
         <div className="tb-table">
           <h3 className="sa-h3">Steel checks, NSCP 2015 Chapter 5, LRFD</h3>
           <table><thead><tr><th>Member</th><th>Section</th><th>Ratio</th><th>Governs</th><th>Combination</th></tr></thead>
@@ -197,7 +200,40 @@ export function Design3({ model, has, combos, sel, onSelect }: { model: Paramete
           )}
         </div>
       )}
+      {rc === null ? <p className="fine">The RC design needs every LRFD combination to solve.</p> : rc && <Rc3Tables rc={rc} sel={sel} onSelect={onSelect} second={so.use && !!second} />}
     </>
+  );
+}
+
+/** v3.20.0 (SA-31): RC beam and column design in 3D (lib/sa/rc3d.ts). */
+function Rc3Tables({ rc, sel, onSelect, second }: { rc: NonNullable<ReturnType<typeof rcChecks3>>; sel: string | null; onSelect: (id: string) => void; second: boolean }) {
+  const pick = sel ? rc.beams.find((d) => d.id === sel) ?? rc.cols.find((d) => d.id === sel) : undefined;
+  const ok = (r: number) => <td className={r > 1 ? "err" : ""}>{r.toFixed(3)} {r <= 1 ? "OK" : "NOT OK"}</td>;
+  const METHOD = { "uniaxial-z": "Mz only", "uniaxial-y": "My only", bresler: "Both: reciprocal load", linear: "Both: straight line" } as const;
+  return (
+    <div className="tb-table">
+      {rc.beams.length > 0 && (<>
+        <h3 className="sa-h3">RC beam design, NSCP 2015 Chapter 4, LRFD</h3>
+        <table><thead><tr><th>Member</th><th>Section</th><th>Bottom</th><th>Top</th><th>Stirrups</th><th>Ratio</th><th>Governs</th></tr></thead>
+          <tbody>{rc.beams.map((d) => <tr key={d.id} className={sel === d.id ? "on" : ""} onClick={() => onSelect(d.id)}><td>{d.id}</td><td>{d.sec.b}×{d.sec.h}, f′c {d.sec.fc}</td><td>{d.bars.nb}–{d.bars.db} mm</td><td>{d.bars.nt}–{d.bars.dt} mm</td><td>{d.bars.ds} mm at {d.bars.s}</td>{ok(d.best.ratio)}<td>{d.best.parts.find((q) => q.key === d.best.governs)?.label}</td></tr>)}</tbody></table>
+        <p className="fine">Beams are designed for Mz and Vy, as on the 2D page (h along the member&apos;s local y). Torsion is compared with the threshold of 422.7.1; above it, torsion bars are needed and aren&apos;t designed here. Weak-axis bending My is not designed; a warning shows when it is more than 10 % of φMn.</p>
+      </>)}
+      {rc.cols.length > 0 && (<>
+        <h3 className="sa-h3">RC column design, NSCP 2015 Chapter 4, LRFD, both axes</h3>
+        <table><thead><tr><th>Member</th><th>Section</th><th>Bars</th><th>Ties</th><th>Bending</th><th>Ratio</th><th>Governs</th></tr></thead>
+          <tbody>{rc.cols.map((d) => <tr key={d.id} className={sel === d.id ? "on" : ""} onClick={() => onSelect(d.id)}><td>{d.id}</td><td>{d.sec.b}×{d.sec.h}, f′c {d.sec.fc}</td><td>{2 * d.bars.nf + 2 * d.bars.ns}–{d.bars.db} mm</td><td>{d.bars.ds} mm at {d.bars.s}</td><td>{METHOD[d.best.method]}</td>{ok(d.best.ratio)}<td>{d.best.parts.find((q) => q.key === d.best.governs)?.label}</td></tr>)}</tbody></table>
+        <p className="fine">Each axis gets its own moment magnifier (406.6.4). With both moments: at Pu ≥ 0.1 f′c Ag the reciprocal load method (1/φPni = 1/φPnx + 1/φPny − 1/φPo), below it the straight line Mcx/φMnx + Mcy/φMny ≤ 1. NSCP 2015 has no clause of its own for biaxial bending; both are the usual methods (ACI 318-14 commentary R22.4). {second ? "The forces are second order (P-Δ, above)." : "The forces are first order; for a sway frame tick Use the second-order forces above."} Bars are designed: the least steel that passes with ρg ≥ 1 %.</p>
+      </>)}
+      {pick && (
+        <div className="sa-3d-card">
+          <h3 className="sa-h3">{pick.id}: RC {pick.sec.b}×{pick.sec.h}, {pick.best.combo}</h3>
+          <table><thead><tr><th>Check</th><th>Clause</th><th>Demand</th><th>Capacity</th><th>Ratio</th></tr></thead>
+            <tbody>{pick.best.parts.map((q) => <tr key={q.key}><td>{q.label}</td><td>{q.clause}</td><td>{q.unit ? `${f(q.demand)} ${q.unit}` : ""}</td><td>{q.unit ? f(q.cap) : ""}</td><td>{q.ratio.toFixed(3)}</td></tr>)}</tbody></table>
+          <details><summary className="fine">Working</summary><ol className="fine">{pick.best.steps.map((t, i) => <li key={i}>{t}</li>)}</ol></details>
+          {pick.best.warn.map((w) => <p key={w} className="fine">{w}</p>)}
+        </div>
+      )}
+    </div>
   );
 }
 
