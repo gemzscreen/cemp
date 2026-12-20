@@ -4,6 +4,7 @@
 // level Y) or a wall (X-Y plane at a Z, or Z-Y plane at an X). When the plane is seen edge-on the line runs along it
 // and there is no single point, so the tap is refused and the person is asked to turn the view. Units: mm.
 import type { Sa3Model } from "./frame3d";
+import type { LoadCase } from "./combos";
 import { nextId3 } from "./edit3d";
 
 export type PlaneKind = "floor" | "wallZ" | "wallX";
@@ -122,3 +123,19 @@ export function copyFloorUp(m: Sa3Model, y0: number, dy: number, columns = true)
 
 /** The distinct floor levels (Y of the nodes, mm), lowest first, for the level picker. */
 export const levels3 = (m: Sa3Model) => [...new Set(m.nodes.map((n) => Math.round(n.y)))].sort((a, b) => a - b);
+
+// ---- v3.14.0 (SA-26): supports and loads placed by tapping on the 3D view ----
+
+export type Dir3 = "X" | "Y" | "Z";
+/** Adds a load where the user tapped: on a node, a force of `value` kN along the global direction; on a member, a
+ *  uniform load of `value` kN/m along the global direction over its whole length. Units in the model: N and N/mm
+ *  (1 kN/m = 1 N/mm). Refused (model unchanged) when the target is missing or the value is zero. */
+export function tapLoad3(m: Sa3Model, at: { node: string } | { member: string }, dir: Dir3, value: number, lc: LoadCase): Sa3Model {
+  if (!(Number.isFinite(value) && value !== 0)) return m;
+  if ("node" in at) {
+    if (!m.nodes.some((n) => n.id === at.node)) return m;
+    return { ...m, loads: [...m.loads, { node: at.node, [`F${dir.toLowerCase()}`]: value * 1000, lc }] };
+  }
+  if (!m.members.some((b) => b.id === at.member)) return m;
+  return { ...m, memberLoads: [...(m.memberLoads ?? []), { member: at.member, axes: "global", [`w${dir.toLowerCase()}`]: value, lc }] };
+}

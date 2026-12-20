@@ -111,8 +111,9 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v3.9.0 | Structural Analysis: edit and save 3D models (SA-21): 2D / 3D switch, 3D tables for nodes, members, supports and loads, start from a 2D model, save to account, device or .json ✅ |
 | v3.10.0 | Structural Analysis: 3D results (SA-22): force diagrams on the members, 3D calc sheet, 3D Excel workbook with combination formulas ✅ |
 | v3.11.0 | Sign in with Google (SA-23): Continue with Google for invited users, sign-ups stay invite-only, shown once NEXT_PUBLIC_GOOGLE_SIGNIN is on ✅ |
-| v3.12.0 | Structural Analysis: loads, pins and self-weight in 3D (SA-24): point, partial and trapezoidal member loads, end pins, self-weight; 2D models copy into 3D with the same answers 🔄 |
-| v3.13.0 | Structural Analysis: draw on the 3D view (SA-25): floor and wall working planes with a snap grid, Node, Member, Move and Delete tools, Copy floor up 🔄 |
+| v3.12.0 | Structural Analysis: loads, pins and self-weight in 3D (SA-24): point, partial and trapezoidal member loads, end pins, self-weight; 2D models copy into 3D with the same answers ✅ |
+| v3.13.0 | Structural Analysis: draw on the 3D view (SA-25): floor and wall working planes with a snap grid, Node, Member, Move and Delete tools, Copy floor up ✅ |
+| v3.14.0 | Structural Analysis: undo and quick setup in 3D (SA-26): undo and redo, Support and Load tools on the 3D view, grid-frame maker 🔄 |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |

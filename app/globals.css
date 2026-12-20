@@ -1328,3 +1328,14 @@ html[data-theme="dark"] .dupa tr.grand td { background: transparent; }
 .sa3-draw-rubber { stroke: #d9480f; stroke-width: 2; stroke-dasharray: 5 4; }
 .sa3-draw-cursor circle { fill: none; stroke: #d9480f; stroke-width: 1.5; }
 .sa3-draw-cursor text { font-size: 10px; fill: #d9480f; pointer-events: none; }
+
+/* v3.14.0 (SA-26): supports and loads on the 3D view, the grid-frame maker */
+.sa3-draw-m.loaded line.ld { stroke: #c2410c; stroke-width: 1.6; stroke-dasharray: 3 4; }
+.sa3-draw-load line { stroke: #c2410c; stroke-width: 1.8; }
+.sa3-draw-load path { fill: #c2410c; }
+.sa3-draw-load circle { fill: none; stroke: #c2410c; stroke-width: 1.6; }
+.sa3-draw-box.tool-support svg, .sa3-draw-box.tool-load svg, .sa3-draw-box.tool-delete svg { cursor: pointer; }
+.sa3-grid-panel summary { cursor: pointer; }
+.sa3-grid { margin: .4rem 0; }
+.sa3-grid input:not([type]) { width: 9rem; }
+.sa3-grid .err { margin: .4rem 0; }

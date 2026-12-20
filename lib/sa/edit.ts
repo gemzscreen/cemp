@@ -66,15 +66,15 @@ export function zoomAt(c: Cam, k: number, px: number, py: number): Cam {
   return { ppm, cx: px + (c.cx - px) * r, cy: py + (c.cy - py) * r };
 }
 
-/** Undo history: past and future snapshots, at most `limit` kept. */
-export type Hist = { past: UModel[]; future: UModel[] };
+/** Undo history: past and future snapshots, at most `limit` kept. v3.14.0: generic, so the 3D editor uses it too. */
+export type Hist<T = UModel> = { past: T[]; future: T[] };
 export const HIST_LIMIT = 100;
-export const remember = (h: Hist, cur: UModel): Hist => ({ past: [...h.past, cur].slice(-HIST_LIMIT), future: [] });
-export function undo(h: Hist, cur: UModel): { h: Hist; m: UModel } | null {
+export const remember = <T,>(h: Hist<T>, cur: T): Hist<T> => ({ past: [...h.past, cur].slice(-HIST_LIMIT), future: [] });
+export function undo<T>(h: Hist<T>, cur: T): { h: Hist<T>; m: T } | null {
   if (!h.past.length) return null;
   return { h: { past: h.past.slice(0, -1), future: [cur, ...h.future] }, m: h.past[h.past.length - 1] };
 }
-export function redo(h: Hist, cur: UModel): { h: Hist; m: UModel } | null {
+export function redo<T>(h: Hist<T>, cur: T): { h: Hist<T>; m: T } | null {
   if (!h.future.length) return null;
   return { h: { past: [...h.past, cur], future: h.future.slice(1) }, m: h.future[0] };
 }
