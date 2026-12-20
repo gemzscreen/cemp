@@ -13,6 +13,7 @@ import { maxAbs3, Q3_LIST, tiny3, type Q3 } from "@/lib/sa/diagram3d";
 import { describeLoad3, DOFS3 } from "@/lib/sa/edit3d";
 import { steelProps } from "@/lib/sa/steel";
 import { rcChecks3 } from "@/lib/sa/rc3d";
+import { DAM3_NOTE, steelChecksDam3 } from "@/lib/sa/dam3d";
 import { rcOf } from "@/lib/sa/rc";
 import { seis3Of } from "@/lib/sa/seismic3d";
 import type { Seis3Ui } from "@/lib/sa/panels";
@@ -23,10 +24,12 @@ const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 **
 const kN = (n: number) => n / 1000, kNm = (n: number) => n / 1e6;
 const big = (p: [number, number]) => (Math.abs(p[0]) > Math.abs(p[1]) ? p[0] : p[1]);
 
-export default function Sa3dCalcSheet({ name, date, version, model, res, label, combos, cases, seisUi }: {
+export default function Sa3dCalcSheet({ name, date, version, model, res, label, combos, cases, seisUi, dam }: {
   name: string; date: string; version: string; model: Sa3Model; res: Sa3Ok; label: string; combos: Combo[]; cases: Set<LoadCase>;
   /** v3.21.0: the 3D seismic panel's settings; its result prints when the panel's seismic part is open. */
   seisUi?: Seis3Ui;
+  /** v3.22.0: steel checks by the Direct Analysis Method, as on the page. */
+  dam?: boolean;
 }) {
   const P = new Map(model.nodes.map((n) => [n.id, n]));
   const len = (a: string, b: string) => { const A = P.get(a)!, B = P.get(b)!; return Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) / 1000; };
@@ -35,7 +38,7 @@ export default function Sa3dCalcSheet({ name, date, version, model, res, label, 
   const hasSteel = model.members.some((b) => steelProps(b.sec));
   const hasRc = model.members.some((b) => rcOf(b.sec));
   const runs = useMemo(() => ((hasSteel || hasRc) && combos.length ? solveCombos3(model, combos) : null), [model, combos, hasSteel, hasRc]);
-  const steel = useMemo(() => (hasSteel && runs ? steelChecks3(model, runs) : null), [model, runs, hasSteel]);
+  const steel = useMemo(() => (hasSteel && runs ? (dam ? steelChecksDam3(model, combos).checks : steelChecks3(model, runs)) : null), [model, runs, hasSteel, dam, combos]);
   const rc = useMemo(() => (hasRc && runs ? rcChecks3(model, runs) : null), [model, runs, hasRc]);
   const seis = useMemo(() => (seisUi ? seis3Of(model, seisUi) : null), [model, seisUi]);
   const sum = res.residual, eq = Math.max(...sum.slice(0, 3).map(Math.abs)) / 1000, eqM = Math.max(...sum.slice(3).map(Math.abs)) / 1e6;
@@ -127,7 +130,7 @@ export default function Sa3dCalcSheet({ name, date, version, model, res, label, 
       {steel && steel.some((d) => d.best) && (
         <section>
           <h2>{sec()}. Steel member checks, NSCP 2015 Chapter 5, LRFD</h2>
-          <p>Every LRFD combination solved; each member checked about both axes (Sec. 505 compression, 506 flexure including 506.6 weak-axis bending of W shapes, 507 shear, 508.1 combined forces). First-order forces with B1 for each member&apos;s own bulge; sway P-Δ is not in these forces, so check a sway frame in 2D with the Direct Analysis Method. Torsion is not checked.</p>
+          <p>Every LRFD combination solved; each member checked about both axes (Sec. 505 compression, 506 flexure including 506.6 weak-axis bending of W shapes, 507 shear, 508.1 combined forces). {dam ? DAM3_NOTE : "First-order forces with B1 for each member's own bulge; sway P-Δ is not in these forces (tick the Direct Analysis Method on the page to include it)."} Torsion is not checked.</p>
           <table className="sa-calc-tbl"><thead><tr><th>Member</th><th>Section</th><th>Ratio</th><th>Governs</th><th>Clause</th><th>Combination</th></tr></thead>
             <tbody>{steel.filter((d) => d.best).map((d) => { const g = d.best!.parts.find((q) => q.key === d.best!.governs); return (
               <tr key={d.id}><td>{d.id}</td><td>{d.props?.name}</td><td>{d.best!.ratio.toFixed(3)} {d.best!.ratio <= 1 ? "OK" : "NOT OK"}</td><td>{g?.label}</td><td>{g?.clause}</td><td>{d.best!.combo}</td></tr>); })}</tbody></table>

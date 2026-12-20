@@ -6,7 +6,7 @@
 // from2d() builds a 2D model in 3D, so scripts/sa-3d-design-check.ts can show that both paths give the same answers.
 import { combosForCases, DEFAULT_DESIGN, type Combo, type DesignOpts, type Factors, type LoadCase } from "./combos";
 import { analyse3, FORCE3, stationAt3, withSelfWeight3, type Sa3Load, type Sa3Member, type Sa3MemberForces, type Sa3MemberLoad, type Sa3Model, type Sa3Node, type Sa3Result, type Sa3Support } from "./frame3d";
-import { checkSteel, freeEnds, steelProps, type Demand, type Lengths, type SteelGrade, type SteelProps } from "./steel";
+import { checkSteel, freeEnds, steelProps, type DamOpt, type Demand, type Lengths, type SteelGrade, type SteelProps } from "./steel";
 import { DEFAULT_GAMMA, type UModel } from "./ui";
 
 // ---------------------------------------------------------------- load cases and combinations
@@ -125,21 +125,21 @@ function weakAxis(p: SteelProps, strongMn: number, strongVn: number): { phiMn: n
 
 /** One member, one combination: the 2D checks about the strong axis, the weak axis, and H1-1 with both moments.
  *  With My = 0 it gives exactly the 2D ratio. Torsion is reported, not checked. */
-export function checkSteel3(p: SteelProps, len: Lengths, d: Demand3): Steel3Check {
-  const c = checkSteel(p, len, d);
+export function checkSteel3(p: SteelProps, len: Lengths, d: Demand3, dam?: DamOpt): Steel3Check {
+  const c = checkSteel(p, len, d, dam); // v3.22.0 (SA-33): with dam, K = 1 and Pe1 from 0.8τbEI (A-7.1, A-7.3)
   const steps = c.steps.slice(0, -1), warn = [...c.warn];
   const wk = weakAxis(p, c.phiMn, c.phiVn);
   steps.push(`Combination ${d.combo}, weak axis: |My| max = ${fx(kNm(d.My), 2)} kN·m, |Vz| max = ${fx(kN(d.Vz))} kN`, ...wk.steps);
   let interC = 0, interT = 0, B1y = 1;
   const H = (pr: number, mx: number, my: number) => (pr >= 0.2 ? pr + (8 / 9) * (mx + my) : pr / 2 + mx + my);
   if (d.Nc > 0) {
-    const Pe1y = (Math.PI ** 2 * p.E * p.Iy) / len.Ly ** 2;
+    const Pe1y = (Math.PI ** 2 * (dam ? 0.8 * dam.tau : 1) * p.E * p.Iy) / len.Ly ** 2;
     const [M1, M2] = Math.abs(d.Mya) <= Math.abs(d.Myb) ? [d.Mya, d.Myb] : [d.Myb, d.Mya];
     const Cm = d.transverseZ || Math.abs(M2) < 1e-9 ? 1 : 0.6 - 0.4 * (M1 * M2 < 0 ? 1 : -1) * Math.abs(M1 / M2);
     B1y = d.Nc >= Pe1y ? Infinity : Math.max(1, Cm / (1 - d.Nc / Pe1y));
-    const pr = d.Nc / c.phiPc, mx = (c.B1 * d.M) / c.phiMn, my = (B1y * d.My) / wk.phiMn;
+    const pr = d.Nc / c.phiPc, mx = (c.B1 * d.M) / c.phiMn, my = d.My > 0 ? (B1y * d.My) / wk.phiMn : 0; // v3.22.0: no My, no B1y term (B1y can be ∞ when Pr > Pe1y)
     interC = H(pr, mx, my);
-    steps.push(`B1y: Pe1y = π²EIy/Ly² = ${fx(kN(Pe1y))} kN; Cm = ${fx(Cm, 3)}; B1y = ${fx(B1y, 3)}`,
+    steps.push(`B1y: Pe1y = π²${dam ? `(0.8τbEIy), τb = ${fx(dam.tau, 3)},` : "EIy"}/Ly² = ${fx(kN(Pe1y))} kN; Cm = ${fx(Cm, 3)}; B1y = ${fx(B1y, 3)}`,
       `Compression and biaxial bending (508.1.1, eq. 508.1-1${pr >= 0.2 ? "a" : "b"}): Pr/Pc = ${fx(pr, 3)}; Mrx/Mcx = B1·Mz/φMnx = ${fx(mx, 3)}; Mry/Mcy = B1y·My/φMny = ${fx(my, 3)}; ${pr >= 0.2 ? "Pr/Pc + 8/9(Mrx/Mcx + Mry/Mcy)" : "Pr/2Pc + Mrx/Mcx + Mry/Mcy"} = ${fx(interC, 3)}`);
   }
   if (d.Nt > 0 || d.Nc === 0) {

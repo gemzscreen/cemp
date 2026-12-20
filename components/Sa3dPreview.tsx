@@ -20,6 +20,8 @@ import { CASE_LABEL, comboText, LOAD_CASES } from "@/lib/sa/combos";
 import { accTorsion3, cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3, type Run3 } from "@/lib/sa/design3d";
 import { SEG3, solveSecond3, type SecondRun3 } from "@/lib/sa/second3";
 import { rcChecks3 } from "@/lib/sa/rc3d";
+import { DAM3_NOTE, steelChecksDam3 } from "@/lib/sa/dam3d";
+import { steelProps } from "@/lib/sa/steel";
 import { seis3Of } from "@/lib/sa/seismic3d";
 import type { Seis3Ui } from "@/lib/sa/panels";
 import Sa3dViewer, { COLOUR_BY, type ColourBy, type Diagram } from "./Sa3dViewer";
@@ -34,6 +36,9 @@ export function Sa3dResults({ model, name, seisUi }: { model: Sa3Model; name?: s
   const [diagram, setDiagram] = useState<Diagram>("none"), [printing, setPrinting] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null), [colourBy, setColourBy] = useState<ColourBy>("Mz"), [deflected, setDeflected] = useState(true);
   const [load, setLoad] = useState("all"), [design, setDesign] = useState(false), [tors, setTors] = useState<0 | 1 | -1>(0);
+  // v3.22.0 (SA-33): steel checks by the Direct Analysis Method, on by default up to 120 members (it runs each
+  // combination several times over), and used by the calc sheet and the workbook too
+  const [damPick, setDam] = useState<boolean | null>(null), dam = damPick ?? model.members.length <= 120;
   const ex = useMemo(() => ({ model: tors ? accTorsion3(model, tors) : model }), [model, tors]);
   const has = useMemo(() => cases3(ex.model), [ex]), combos = useMemo(() => combos3(ex.model), [ex]);
   const res = useMemo(() => {
@@ -61,7 +66,7 @@ export function Sa3dResults({ model, name, seisUi }: { model: Sa3Model; name?: s
       const caseRes = Object.fromEntries([...has].flatMap((k) => { const r = analyse3(factor3(ex.model, { [k]: 1 })); return r.ok ? [[k, r]] : []; }));
       const runs = solveCombos3(ex.model, combos), comboRes = Object.fromEntries(runs.flatMap((r) => (r.res.ok ? [[r.combo.id, r.res]] : [])));
       // v3.21.0 (SA-32): the design and the seismic panel's result go in too (first-order design, as the calc sheet)
-      const steel = steelChecks3(ex.model, runs), rc = ex.model.members.some((b) => /^RC\d+x\d+-\d+$/.test(b.sec ?? "")) ? rcChecks3(ex.model, runs) : null, seis = seisUi ? seis3Of(ex.model, seisUi) : null;
+      const steel = dam ? steelChecksDam3(ex.model, combos).checks : steelChecks3(ex.model, runs), rc = ex.model.members.some((b) => /^RC\d+x\d+-\d+$/.test(b.sec ?? "")) ? rcChecks3(ex.model, runs) : null, seis = seisUi ? seis3Of(ex.model, seisUi) : null;
       const nm = name?.trim() || "Untitled 3D frame";
       const buf = await buildSa3Workbook({ name: nm, date: longDate(), version: APP_VERSION, model: ex.model, cases: has, caseRes, combos, comboRes, shown: { label: fullLabel, res }, steel, rc, seis }, ExcelJS);
       const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })), a = document.createElement("a");
@@ -98,7 +103,7 @@ export function Sa3dResults({ model, name, seisUi }: { model: Sa3Model; name?: s
           {diagram !== "none" && maxAbs3(res, diagram) <= tiny3(diagram) && <p className="fine">There is no {Q3_LIST.find((q) => q.key === diagram)!.name.toLowerCase()} in any member under these loads, so there is nothing to draw.</p>}
           {diagram !== "none" && maxAbs3(res, diagram) > tiny3(diagram) && <p className="fine">{Q3_LIST.find((q) => q.key === diagram)!.name} in {Q3_LIST.find((q) => q.key === diagram)!.unit}, drawn {diagram === "Mz" || diagram === "My" ? "on the tension side, " : ""}in the member&apos;s {Q3_LIST.find((q) => q.key === diagram)!.plane === "y" ? "x-y" : "x-z"} plane. Tick Labels for each member&apos;s largest value, or pick a member.</p>}
           {printing && typeof document !== "undefined" && createPortal(
-            <div className="sa3-print"><Sa3dCalcSheet name={name ?? ""} date={longDate()} version={APP_VERSION} model={ex.model} res={res} label={fullLabel} combos={combos} cases={has} seisUi={seisUi} /></div>, document.body)}
+            <div className="sa3-print"><Sa3dCalcSheet name={name ?? ""} date={longDate()} version={APP_VERSION} model={ex.model} res={res} label={fullLabel} combos={combos} cases={has} seisUi={seisUi} dam={dam} /></div>, document.body)}
           <p className="fine">Drag to turn the model (one finger on a phone), pinch or scroll to zoom, and click or tap a member to see its forces.</p>
           {sel && res.members[sel] && <MemberCard id={sel} m={res.members[sel]} onClose={() => setSel(null)} />}
           <p className="fine">{ex.model.nodes.length} nodes, {ex.model.members.length} members, {res.free} unknowns; band {res.band.used} wide after renumbering ({res.band.given} as entered); solved in {res.ms} ms.{res.auto.length ? ` ${res.auto.length} rotations at truss joints held automatically.` : ""}</p>
@@ -123,7 +128,7 @@ export function Sa3dResults({ model, name, seisUi }: { model: Sa3Model; name?: s
           </div>
           <details className="sa-3d-design" open={design} onToggle={(e) => setDesign((e.target as HTMLDetailsElement).open)}>
             <summary className="sa-h3">Combinations, envelope and steel checks</summary>
-            {design && <Design3 model={ex.model} has={has} combos={combos} sel={sel} onSelect={setSel} />}
+            {design && <Design3 model={ex.model} has={has} combos={combos} sel={sel} onSelect={setSel} dam={dam} setDam={setDam} />}
           </details>
         </>
       )}
@@ -154,7 +159,7 @@ function MemberCard({ id, m, onClose }: { id: string; m: Sa3MemberForces; onClos
 const kNs = (v: number) => f(kN(v)), kNms = (v: number) => f(kNm(v));
 
 /** v3.2.0 (SA-17): every combination solved, the envelope and the steel checks. */
-export function Design3({ model, has, combos, sel, onSelect }: { model: Parameters<typeof cases3>[0]; has: ReturnType<typeof cases3>; combos: ReturnType<typeof combos3>; sel: string | null; onSelect: (id: string) => void }) {
+export function Design3({ model, has, combos, sel, onSelect, dam = false, setDam }: { model: Parameters<typeof cases3>[0]; has: ReturnType<typeof cases3>; combos: ReturnType<typeof combos3>; sel: string | null; onSelect: (id: string) => void; dam?: boolean; setDam?: (b: boolean) => void }) {
   const first = useMemo(() => solveCombos3(model, combos), [model, combos]);
   // v3.16.0 (SA-28): second-order (P-Δ) runs and buckling for the LRFD combinations, only while switched on
   const [so, setSo] = useState({ open: false, reduce: true, use: false });
@@ -165,7 +170,10 @@ export function Design3({ model, has, combos, sel, onSelect }: { model: Paramete
     const by = new Map(second.map((r) => [r.combo.id, r]));
     return first.map((r) => by.get(r.combo.id) ?? r);
   }, [first, second, so.use]);
-  const env = useMemo(() => envelope3(runs), [runs]), des = useMemo(() => steelChecks3(model, runs), [model, runs]);
+  const hasSteelSec = useMemo(() => model.members.some((b) => !!steelProps(b.sec)), [model]);
+  const damRes = useMemo(() => (dam && hasSteelSec ? steelChecksDam3(model, combos) : null), [dam, hasSteelSec, model, combos]);
+  const damFail = damRes?.runs.find((r) => !r.res.ok);
+  const env = useMemo(() => envelope3(runs), [runs]), des = useMemo(() => (damRes ? damRes.checks : steelChecks3(model, runs)), [damRes, model, runs]);
   const failed = runs.filter((r) => !r.res.ok);
   const steel = (des ?? []).filter((d): d is MemberDesign3 & { best: NonNullable<MemberDesign3["best"]> } => !!d.best);
   const pick = sel ? steel.find((d) => d.id === sel) : undefined;
@@ -187,12 +195,14 @@ export function Design3({ model, has, combos, sel, onSelect }: { model: Paramete
           <p className="fine">From: the combination that gives the largest Mz. Click a row to see the member.</p>
         </div>
       )}
-      {des === null ? <p className="fine">The steel checks need every LRFD combination to solve.</p> : steel.length === 0 ? (rc ? null : <p className="fine">No member in this model has a steel or RC library section, so there are no design checks.</p>) : (
+      {hasSteelSec && setDam && <label className="sa-sw"><input type="checkbox" checked={dam} onChange={(e) => setDam(e.target.checked)} /> Steel checks by the Direct Analysis Method (NSCP 2015 Appendix A-7)</label>}
+      {damRes && <p className="fine">{DAM3_NOTE} {damRes.runs.length} runs; largest second- to first-order drift ratio {Math.max(...damRes.runs.map((r) => (Number.isFinite(r.dam.ratio) ? r.dam.ratio : 0))).toFixed(3)}; least τb {Math.min(1, ...damRes.runs.flatMap((r) => Object.values(r.dam.tau))).toFixed(3)}.</p>}
+      {des === null ? <p className="fine">{damFail && !damFail.res.ok ? `The steel checks by the Direct Analysis Method need every run to solve, and ${damFail.combo.name} did not: ${damFail.res.reason} Untick the Direct Analysis Method to see the first-order checks.` : "The steel checks need every LRFD combination to solve."}</p> : steel.length === 0 ? (rc ? null : <p className="fine">No member in this model has a steel or RC library section, so there are no design checks.</p>) : (
         <div className="tb-table">
           <h3 className="sa-h3">Steel checks, NSCP 2015 Chapter 5, LRFD</h3>
           <table><thead><tr><th>Member</th><th>Section</th><th>Ratio</th><th>Governs</th><th>Combination</th></tr></thead>
             <tbody>{steel.map((d) => <tr key={d.id} className={sel === d.id ? "on" : ""} onClick={() => onSelect(d.id)}><td>{d.id}</td><td>{d.props?.name}</td><td className={d.best.ratio > 1 ? "err" : ""}>{d.best.ratio.toFixed(3)} {d.best.ratio <= 1 ? "OK" : "NOT OK"}</td><td>{d.best.parts.find((q) => q.key === d.best.governs)?.label}</td><td>{d.best.combo}</td></tr>)}</tbody></table>
-          <p className="fine">Each member is checked about its strong axis (Mz, the 2D checks) and its weak axis (My: 506.6 for W shapes), with 508.1 taking both moments together. {so.use && second ? "The LRFD forces here are second order (P-Δ, above), with the stiffness you chose there; B1 still covers each member's own bulge (P-δ)." : "These 3D forces are first order: B1 covers each member's own bulge, but the sway (P-Δ) effect isn't in them unless you tick Use the second-order forces above."} Torsion is shown but not checked. Design lengths are the member length unless set on the member.</p>
+          <p className="fine">Each member is checked about its strong axis (Mz, the 2D checks) and its weak axis (My: 506.6 for W shapes), with 508.1 taking both moments together. {damRes ? "These forces are from the Direct Analysis Method runs above, so the sway (P-Δ) effect is in them and K = 1." : so.use && second ? "The LRFD forces here are second order (P-Δ, above), with the stiffness you chose there; B1 still covers each member's own bulge (P-δ)." : "These 3D forces are first order: B1 covers each member's own bulge, but the sway (P-Δ) effect isn't in them unless you tick the Direct Analysis Method or Use the second-order forces above."} Torsion is shown but not checked. Design lengths are the member length unless set on the member.</p>
           {pick && (
             <div className="sa-3d-card">
               <h3 className="sa-h3">{pick.id}: {pick.props?.name}, {pick.best.combo}</h3>
