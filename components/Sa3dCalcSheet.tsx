@@ -9,7 +9,7 @@ import type { Sa3Model, Sa3Ok } from "@/lib/sa/frame3d";
 import { CASE_LABEL, comboText, LOAD_CASES, type Combo, type LoadCase } from "@/lib/sa/combos";
 import { solveCombos3, steelChecks3 } from "@/lib/sa/design3d";
 import { maxAbs3, Q3_LIST, tiny3, type Q3 } from "@/lib/sa/diagram3d";
-import { DOFS3 } from "@/lib/sa/edit3d";
+import { describeLoad3, DOFS3 } from "@/lib/sa/edit3d";
 import { steelProps } from "@/lib/sa/steel";
 import { Sa3dPicture } from "./Sa3dViewer";
 
@@ -64,17 +64,18 @@ export default function Sa3dCalcSheet({ name, date, version, model, res, label, 
         <table className="sa-calc-tbl"><caption>Members</caption>
           <thead><tr><th>Member</th><th>Nodes</th><th>Section</th><th>L (m)</th><th>E (MPa)</th><th>G (MPa)</th><th>A (mm²)</th><th>Iz</th><th>Iy</th><th>J (×10⁶ mm⁴)</th><th>Roll</th></tr></thead>
           <tbody>{model.members.map((b) => (
-            <tr key={b.id}><td>{b.id}{b.truss ? " (truss)" : ""}</td><td>{b.a}–{b.b}</td><td>{b.sec ?? "Custom"}</td><td>{f(len(b.a, b.b), 3)}</td><td>{f(b.E, 0)}</td><td>{f(b.G, 0)}</td><td>{f(b.A, 0)}</td>
+            <tr key={b.id}><td>{b.id}{b.truss ? " (truss)" : ""}{b.ra || b.rb ? ` (pinned at ${[b.ra && "a", b.rb && "b"].filter(Boolean).join(" and ")})` : ""}</td><td>{b.a}–{b.b}</td><td>{b.sec ?? "Custom"}</td><td>{f(len(b.a, b.b), 3)}</td><td>{f(b.E, 0)}</td><td>{f(b.G, 0)}</td><td>{f(b.A, 0)}</td>
               <td>{f(b.Iz / 1e6, 2)}</td><td>{f(b.Iy / 1e6, 2)}</td><td>{f(b.J / 1e6, 3)}</td><td>{b.roll ? `${f(b.roll, 0)}°` : ""}</td></tr>))}</tbody>
         </table>
-        {(model.loads.length > 0 || ml.length > 0) && (
+        {(model.loads.length > 0 || ml.length > 0 || model.selfWeight) && (
           <table className="sa-calc-tbl"><caption>Loads, service level</caption>
             <thead><tr><th>Case</th><th>On</th><th>Axes</th><th>Values</th></tr></thead>
             <tbody>
               {model.loads.map((l, i) => <tr key={`n${i}`}><td>{l.lc ?? "D"}</td><td>Node {l.node}</td><td>Global</td>
                 <td>{[...(["Fx", "Fy", "Fz"] as const).flatMap((k) => (l[k] ? [`${k} ${f(kN(l[k]!))} kN`] : [])), ...(["Mx", "My", "Mz"] as const).flatMap((k) => (l[k] ? [`${k} ${f(kNm(l[k]!))} kN·m`] : []))].join(", ") || "0"}</td></tr>)}
-              {ml.map((l, i) => <tr key={`m${i}`}><td>{l.lc ?? "D"}</td><td>Member {l.member}, uniform</td><td>{l.axes === "global" ? "Global" : "Member"}</td>
-                <td>{(["wx", "wy", "wz"] as const).flatMap((k) => (l[k] ? [`${k} ${f(l[k]!)} kN/m`] : [])).join(", ") || "0"}</td></tr>)}
+              {ml.map((l, i) => { const b = model.members.find((x) => x.id === l.member), d = describeLoad3(l, b ? len(b.a, b.b) * 1000 : 0); return (
+                <tr key={`m${i}`}><td>{l.lc ?? "D"}</td><td>Member {l.member}, {d.type.toLowerCase()}, {d.where}{d.where === "whole length" ? "" : " m"}</td><td>{l.axes === "global" ? "Global" : "Member"}</td><td>{d.values}</td></tr>); })}
+              {model.selfWeight && <tr><td>D</td><td>Every member, self-weight γ·A</td><td>Global</td><td>γ per member (kN/m³): {[...new Set(model.members.map((b) => b.g ?? 77))].join(", ")}; truss bars half at each end</td></tr>}
             </tbody>
           </table>)}
         {cases.size > 0 && <p className="sa-calc-note">Load cases: {LOAD_CASES.filter((k) => cases.has(k)).map((k) => CASE_LABEL[k]).join("; ")}.</p>}

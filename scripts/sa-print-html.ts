@@ -61,7 +61,7 @@ for (const [file, model, what] of jobs) {
 }
 
 // v3.10.0 (SA-22): the 3D calc sheet, printed from a box straight under <body>
-for (const [file, key, combo] of [["3d-steel-lrfd", "steel", "LRFD"], ["3d-frame-all", "frame", null], ["3d-grillage-all", EXAMPLES_3D[0].key, null]] as const) {
+for (const [file, key, combo] of [["3d-steel-lrfd", "steel", "LRFD"], ["3d-frame-all", "frame", null], ["3d-grillage-all", EXAMPLES_3D[0].key, null], ["3d-pinned-lrfd", "pinned", "LRFD"]] as const) {
   const model = EXAMPLES_3D.find((e) => e.key === key)!.model, cases = cases3(model), combos = combos3(model);
   const c = combo ? combos.find((x) => x.method === combo && Object.keys(x.f).length > 2) ?? combos[0] : null;
   const res = analyse3(c ? factor3(model, c.f) : model) as Sa3Ok;

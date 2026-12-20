@@ -4,7 +4,7 @@
 import { materialBy, sectionBy } from "./library";
 import { member3Props } from "./design3d";
 import type { Fix } from "./types";
-import type { Sa3Member, Sa3Model, Sa3Support } from "./frame3d";
+import type { Sa3Member, Sa3MemberLoad, Sa3Model, Sa3Support } from "./frame3d";
 
 export const DOFS3 = ["ux", "uy", "uz", "rx", "ry", "rz"] as const;
 export type Dof3 = (typeof DOFS3)[number];
@@ -13,14 +13,14 @@ export type Dof3 = (typeof DOFS3)[number];
  *  RC rectangles b×h from gross dimensions: A = b·h, Iz = b·h³/12 (bending in the vertical plane, h upright),
  *  Iy = h·b³/12, J = β·h·b³ with β = 1/3 − 0.21·(b/h)·(1 − (b/h)⁴/12) (b ≤ h; Roark, St Venant torsion of a
  *  rectangle), E = 4,700√f′c (NSCP 2015 Sec. 419.2.2.1) and G = E / (2(1 + ν)), ν = 0.2. Gross, uncracked. */
-export function sec3Props(key: string): Pick<Sa3Member, "E" | "G" | "A" | "Iy" | "Iz" | "J" | "sec"> | null {
+export function sec3Props(key: string): Pick<Sa3Member, "E" | "G" | "A" | "Iy" | "Iz" | "J" | "sec" | "g"> | null {
   const st = member3Props(key);
-  if (st) return st;
+  if (st) return { ...st, g: 77 }; // v3.12.0: γ for self-weight, NSCP 2015 Table 204-1
   const s = sectionBy(key), m = /^RC(\d+)x(\d+)-/.exec(key);
   if (!s || !m) return null;
   const b = +m[1], h = +m[2], lo = Math.min(b, h), hi = Math.max(b, h), r = lo / hi;
   const beta = 1 / 3 - 0.21 * r * (1 - r ** 4 / 12), E = materialBy(s.mat).E;
-  return { E, G: E / 2.4, A: b * h, Iz: (b * h ** 3) / 12, Iy: (h * b ** 3) / 12, J: beta * hi * lo ** 3, sec: key };
+  return { E, G: E / 2.4, A: b * h, Iz: (b * h ** 3) / 12, Iy: (h * b ** 3) / 12, J: beta * hi * lo ** 3, sec: key, g: materialBy(s.mat).gamma };
 }
 export const DEFAULT_SEC3 = "W10x33";
 
@@ -67,10 +67,11 @@ export function addMember3(m: Sa3Model, a: string, b: string): Sa3Model {
   if (a === b || !m.nodes.some((n) => n.id === a) || !m.nodes.some((n) => n.id === b)) return m;
   if (m.members.some((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a))) return m;
   const last = m.members[m.members.length - 1];
-  const sec = last ? { E: last.E, G: last.G, A: last.A, Iy: last.Iy, Iz: last.Iz, J: last.J, ...(last.sec ? { sec: last.sec } : {}) } : sec3Props(DEFAULT_SEC3)!;
+  const sec = last ? { E: last.E, G: last.G, A: last.A, Iy: last.Iy, Iz: last.Iz, J: last.J, ...(last.sec ? { sec: last.sec } : {}), ...(last.g ? { g: last.g } : {}) } : sec3Props(DEFAULT_SEC3)!;
   return { ...m, members: [...m.members, { id: nextId3(m.members.map((x) => x.id), "M"), a, b, ...sec }] };
 }
 export function removeMember3(m: Sa3Model, id: string): Sa3Model {
+  // (loads on the member go with it)
   return { ...m, members: m.members.filter((b) => b.id !== id), memberLoads: (m.memberLoads ?? []).filter((l) => l.member !== id) };
 }
 
@@ -114,4 +115,31 @@ export function problems3(m: Sa3Model): string[] {
   if (!m.supports.length) out.push("The model has no supports.");
   if (!m.members.length) out.push("The model has no members.");
   return out;
+}
+
+/** v3.12.0 (SA-24): how the editor shows a member load. Uniform = whole member, no end values; partial = from/to or
+ *  different end values; point = kind "point". */
+export function loadType3(l: Sa3MemberLoad): "uniform" | "partial" | "point" {
+  if (l.kind === "point") return "point";
+  return l.from != null || l.to != null || l.wx2 != null || l.wy2 != null || l.wz2 != null ? "partial" : "uniform";
+}
+/** The one direction a partial or point load acts in (the first that is set; y when none). */
+export function loadDir3(l: Sa3MemberLoad): "x" | "y" | "z" {
+  const has = (k: "x" | "y" | "z") => (l.kind === "point" ? l[`P${k}`] != null : l[`w${k}`] != null || l[`w${k}2`] != null);
+  return (["y", "x", "z"] as const).find(has) ?? "y";
+}
+/** A member's length in mm (0 when it or its nodes are missing). */
+export function memberLen3(m: Sa3Model, id: string): number {
+  const b = m.members.find((x) => x.id === id), A = b && m.nodes.find((n) => n.id === b.a), B = b && m.nodes.find((n) => n.id === b.b);
+  return A && B ? Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) : 0;
+}
+/** Plain words for a member load in site units, for the calc sheet and the workbook: its type, values and place. */
+export function describeLoad3(l: Sa3MemberLoad, Lmm: number): { type: string; values: string; where: string } {
+  const f = (v: number) => (Math.abs(v) < 5e-4 ? "0" : v.toFixed(2)), m = (mm: number) => (mm / 1000).toFixed(3);
+  const ax = (k: string) => (l.axes === "global" ? k.toUpperCase() : k);
+  const t = loadType3(l), d = loadDir3(l);
+  if (t === "point") return { type: "Point", values: `P${ax(d)} ${f((l[`P${d}`] ?? 0) / 1000)} kN`, where: `at ${m(l.at ?? 0)}` };
+  if (t === "uniform") return { type: "Uniform", values: (["x", "y", "z"] as const).flatMap((k) => (l[`w${k}`] ? [`w${ax(k)} ${f(l[`w${k}`]!)} kN/m`] : [])).join(", ") || "0", where: "whole length" };
+  const w1 = l[`w${d}`] ?? 0, w2 = l[`w${d}2`] ?? w1;
+  return { type: w1 === w2 ? "Partial" : "Varying", values: w1 === w2 ? `w${ax(d)} ${f(w1)} kN/m` : `w${ax(d)} ${f(w1)} → ${f(w2)} kN/m`, where: `${m(Math.max(0, l.from ?? 0))} to ${m(Math.min(Lmm, l.to ?? Lmm))}` };
 }

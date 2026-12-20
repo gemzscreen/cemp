@@ -5,7 +5,7 @@
 //   N and T along local y (they have no plane of their own).
 // Moments are drawn on the tension side: σ = −Mz·y/Iz and σ = +My·z/Iy (moment vectors, right-hand rule), so the
 // tension face is −y for Mz > 0 (sagging) and +z for My > 0. Shear, axial and torsion are drawn + along y or z.
-import { stationAt3, type Sa3MemberForces, type Sa3Ok, type Sa3Station } from "./frame3d";
+import { peakStations3, stationAt3, type Sa3MemberForces, type Sa3Ok, type Sa3Station } from "./frame3d";
 import type { Sa3Model } from "./frame3d";
 
 export type Q3 = "N" | "Vy" | "Vz" | "T" | "My" | "Mz";
@@ -20,11 +20,15 @@ export const Q3_LIST: { key: Q3; name: string; unit: "kN" | "kN·m"; plane: "y" 
 /** Display value in kN or kN·m from engine units (N, N·mm). */
 export const shown3 = (q: Q3, v: number) => (q === "N" || q === "Vy" || q === "Vz" ? v / 1000 : v / 1e6);
 
-/** Stations for drawing: n evenly spaced plus the points of zero shear where a moment peaks. Sorted by x. */
+/** Stations for drawing: n evenly spaced plus the points of zero shear where a moment peaks, and both faces of each
+ *  point load. Sorted by x. */
 export function stations3(mf: Sa3MemberForces, n = 21): Sa3Station[] {
-  const xs = Array.from({ length: n }, (_, i) => (mf.L * i) / (n - 1));
-  for (const [k, wk] of [[1, mf.w[1]], [2, mf.w[2]]] as const) { const x = -mf.end[k] / wk; if (wk && x > 0 && x < mf.L) xs.push(x); }
-  return xs.sort((a, b) => a - b).map((x) => stationAt3(mf, x));
+  // v3.12.0: also both faces of each point load and the ends of partial loads (peakStations3), so jumps and kinks show
+  const even = Array.from({ length: n }, (_, i) => stationAt3(mf, (mf.L * i) / (n - 1)));
+  const all = [...even, ...peakStations3(mf.end, mf.segs, mf.L)].sort((a, b) => a.x - b.x);
+  const tol = 1e-9 * Math.max(1, ...all.map((q) => Math.max(Math.abs(q.N), Math.abs(q.Vy), Math.abs(q.Vz))));
+  const same = (p: Sa3Station, q: Sa3Station) => q.x - p.x <= 1e-6 * mf.L && Math.abs(q.N - p.N) <= tol && Math.abs(q.Vy - p.Vy) <= tol && Math.abs(q.Vz - p.Vz) <= tol;
+  return all.filter((q, i) => i === 0 || !same(all[i - 1], q));
 }
 
 export type Diagram3 = { id: string; base: number[][]; tip: number[][]; vals: number[]; peak: { i: number; v: number } };

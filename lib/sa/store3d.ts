@@ -32,11 +32,17 @@ export function parse3(x: unknown): Sa3Model | null {
       ...(num(b.roll) && b.roll !== 0 ? { roll: b.roll } : {}), ...(b.truss === true ? { truss: true } : {}),
       ...(typeof b.sec === "string" && b.sec.length <= 40 ? { sec: b.sec } : {}),
       ...(num(b.kx) && b.kx > 0 && b.kx <= 10 ? { kx: b.kx } : {}), ...(num(b.ly) && b.ly > 0 ? { ly: b.ly } : {}), ...(num(b.lb) && b.lb > 0 ? { lb: b.lb } : {}),
+      ...(b.ra === true ? { ra: true } : {}), ...(b.rb === true ? { rb: true } : {}), ...(num(b.g) && b.g > 0 && b.g < 1000 ? { g: b.g } : {}), // v3.12.0
     })),
     supports: supports.filter((s) => str(s.node)).map((s) => ({ node: s.node as string,
       ...Object.fromEntries((["ux", "uy", "uz", "rx", "ry", "rz"] as const).flatMap((k) => { const v = fix(s[k]); return v != null ? [[k, v]] : []; })) })),
     loads: loads.filter((l) => str(l.node)).map((l) => ({ node: l.node as string, ...pick(l, ["Fx", "Fy", "Fz", "Mx", "My", "Mz"]), ...lc(l.lc) })),
-    memberLoads: (memberLoads ?? []).filter((l) => str(l.member)).map((l) => ({ member: l.member as string, axes: l.axes === "global" ? "global" as const : "local" as const, ...pick(l, ["wx", "wy", "wz"]), ...lc(l.lc) })),
+    memberLoads: (memberLoads ?? []).filter((l) => str(l.member)).map((l) => ({ member: l.member as string, axes: l.axes === "global" ? "global" as const : "local" as const,
+      // v3.12.0: point loads (at, Px, Py, Pz) and partial or trapezoidal loads (from, to, wx2, wy2, wz2); zero end values are kept
+      ...(l.kind === "point" ? { kind: "point" as const, ...(num(l.at) ? { at: l.at } : {}), ...pick(l, ["Px", "Py", "Pz"]) }
+        : { ...pick(l, ["wx", "wy", "wz"]), ...Object.fromEntries((["wx2", "wy2", "wz2", "from", "to"] as const).flatMap((k) => (num(l[k]) ? [[k, l[k]]] : []))) }),
+      ...lc(l.lc) })),
+    ...(o.selfWeight === true ? { selfWeight: true } : {}),
   };
 }
 /** The object that is stored: the model with its format mark. */
