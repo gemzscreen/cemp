@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LOAD_CASES } from "@/lib/sa/combos";
 import { DIR_LABEL, SUPPORT_LABEL, type LoadDir, type SupportKind, type UModel } from "@/lib/sa/ui";
-import { DEFAULT_LOAD, GRID_STEPS, addMemberBetween, addMemberLoad, addNodeAt, addNodeLoad, along, fitCam, memberLength, moveNode, nodeNear, setSupport, snap, zoomAt, type Cam, type LoadSpec } from "@/lib/sa/edit";
+import { DEFAULT_LOAD, GRID_STEPS, addMemberBetween, addMemberLoad, addNodeAt, addNodeLoad, along, fitCam, memberLength, moveNode, nodeNear, pinchCam, setSupport, snap, zoomAt, type Cam, type LoadSpec } from "@/lib/sa/edit";
 
 export type DrawTool = "move" | "node" | "member" | "support" | "load";
 type Sel = { kind: "node" | "member"; id: string } | null;
@@ -79,14 +79,28 @@ export default function SaEditCanvas({ model, tool, sel, setSel, edit, live, beg
     return () => el.removeEventListener("wheel", w);
   });
 
+  // v3.15.0 (SA-27): two fingers pinch to zoom and move the view together; a pinch never counts as a tap.
+  const ptrs = useRef(new Map<number, { u: number; v: number }>());
+  const pinch = useRef<{ d0: number; cam0: Cam; mx: number; my: number; u0: number; v0: number } | null>(null);
+  const spread = () => { const [a, b] = [...ptrs.current.values()]; return { d: Math.hypot(a.u - b.u, a.v - b.v), u: (a.u + b.u) / 2, v: (a.v + b.v) / 2 }; };
+  const lift = (id: number) => { ptrs.current.delete(id); if (ptrs.current.size < 2) pinch.current = null; };
   const down = (e: React.PointerEvent) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    { const q = toModel(e.clientX, e.clientY); ptrs.current.set(e.pointerId, { u: q.u, v: q.v }); }
+    if (ptrs.current.size >= 2) {
+      const sp = spread();
+      pinch.current = { d0: Math.max(sp.d, 1), cam0: cam, mx: cam.cx + (sp.u - W / 2) / cam.ppm, my: cam.cy - (sp.v - H / 2) / cam.ppm, u0: sp.u, v0: sp.v };
+      drag.current = null; setHover(null); return;
+    }
     const p = toModel(e.clientX, e.clientY), hit = nodeNear(model, p.x, p.y, HIT / cam.ppm);
     drag.current = { kind: tool === "move" ? (hit ? "node" : "pan") : "none", id: hit ?? undefined, sx: e.clientX, sy: e.clientY, moved: false, cam0: cam, p0: { x: p.x, y: p.y } };
   };
   const move = (e: React.PointerEvent) => {
     const p = toModel(e.clientX, e.clientY);
+    if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, { u: p.u, v: p.v });
+    const pc = pinch.current;
+    if (pc && ptrs.current.size >= 2) { const sp = spread(); setCam(pinchCam(pc.cam0, sp.d / pc.d0, pc.mx, pc.my, sp.u - pc.u0, sp.v - pc.v0)); return; }
     setHover(snapped(p.x, p.y));
     const d = drag.current; if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) >= TAP) { d.moved = true; if (d.kind === "node") beginDrag(); }
@@ -101,6 +115,7 @@ export default function SaEditCanvas({ model, tool, sel, setSel, edit, live, beg
     }
   };
   const up = (e: React.PointerEvent) => {
+    lift(e.pointerId);
     const d = drag.current; drag.current = null;
     if (!d || d.moved) return;
     const p = toModel(e.clientX, e.clientY), s = snapped(p.x, p.y);
@@ -250,7 +265,7 @@ export default function SaEditCanvas({ model, tool, sel, setSel, edit, live, beg
         </div>
       )}
       <div ref={boxRef} className={`sa-ed-box tool-${tool}`} onPointerDown={down} onPointerMove={move} onPointerUp={up}
-        onPointerCancel={() => { drag.current = null; }} onPointerLeave={() => { if (!drag.current) setHover(null); }}>
+        onPointerCancel={(e) => { lift(e.pointerId); drag.current = null; }} onPointerLeave={() => { if (!drag.current) setHover(null); }}>
         <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Drawing canvas, ${tool} tool`}>
           <g className="sa-ed-grid">{grid.map((l) => <path key={l.k} d={l.d} className={l.major ? "major" : undefined} />)}</g>
           <path className="sa-ed-axis x" d={`M${X(0)},${Y(0)}H${X(0) + 40}`} /><path className="sa-ed-axis y" d={`M${X(0)},${Y(0)}V${Y(0) - 40}`} />

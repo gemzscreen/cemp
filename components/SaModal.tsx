@@ -11,7 +11,8 @@ import { BuckleSvg } from "@/components/SaSecondOrder";
 const f = (x: number, d = 3) => (Number.isFinite(x) ? x.toFixed(d) : "–");
 const pct = (x: number) => `${(x * 100).toFixed(1)} %`;
 
-export type ModalUi = { open: boolean; sw: boolean | null; L: number; n: number };
+export type { ModalUi } from "@/lib/sa/panels";
+import type { ModalUi } from "@/lib/sa/panels";
 
 export function ModalTable({ res, className }: { res: Extract<Modal, { ok: true }>; className?: string }) {
   let cx = 0, cy = 0;

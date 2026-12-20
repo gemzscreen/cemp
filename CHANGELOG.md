@@ -2,6 +2,13 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.15.0: Structural Analysis, pinch-zoom and saved panel settings, SA-27 (2026-12-20)
+
+- **Pinch to zoom** with two fingers on the 2D drawing canvas: it zooms about the point between your fingers and moves the view with them, so that point stays under your fingers (`pinchCam` in `lib/sa/edit.ts`). Pinch also works on the Draw on the 3D view canvas (about the middle of the view). A pinch never counts as a tap, so it doesn't add a node or a member. The wheel and the + and − buttons still work, and the 3D results view already had pinch.
+- **Panel settings saved with the 2D model**: the second-order panel (on, reduced stiffness, use the P-Δ results), the modal panel (on, self-weight, live share, number of modes) and the seismic panel (on, zone, soil, near-source type and distance, importance, system with R and Ct for Other, Method A or B, mass, ρ). They're kept in your account, on this device, in the .json file and in the draft on this device, so a reload no longer resets them. Opening a model brings back its settings. Changing a setting isn't an undo step, as before.
+- Settings are read back in range: unknown choices fall back to the defaults, the live share stays between 0 and 1, modes between 1 and 20, and ρ between 1.0 and 1.5 (eq. 208-20). R and Ct are kept only for an Other system, since a listed system takes them from Tables 208-11A and 208-11B. Models saved before this version open as before, with the default settings. No database change: settings go in the model's saved JSON.
+- Checks: new `scripts/sa-panels-check.ts` (17 checks). It covers the defaults, a save and reopen of every setting, an Other system's R and Ct, bad and out-of-range values, an unreadable settings block, and the pinch keeping the point under the fingers, also past the zoom limit. All SA checks, print check, check-content, audit and build pass. Pinch not tried on a real phone here.
+
 ## v3.14.0: Structural Analysis, undo and quick setup in 3D, SA-26 (2026-12-20)
 
 - **Undo and Redo in the 3D editor**: buttons beside Save, and Ctrl+Z (Cmd+Z), Ctrl+Y or Ctrl+Shift+Z when you're not typing in a box. Up to 100 steps. Every tap on the 3D view is one step, and a drag with Move is one step however far it goes. Copy floor up, Make the frame, Start from and opening a model are each one step, so Undo brings the old model back. Typing in a table is grouped: edits less than 0.7 s apart are one step, as in the 2D editor. The 2D editor's history code (`lib/sa/edit.ts`) is now shared by both.

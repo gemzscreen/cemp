@@ -12,11 +12,12 @@ import { rcOf } from "@/lib/sa/rc";
 import SaRcChecks from "@/components/SaRcChecks";
 import SaRcColumns from "@/components/SaRcColumns";
 import SaSecondOrder from "@/components/SaSecondOrder";
-import SaModal, { type ModalUi } from "@/components/SaModal";
+import SaModal from "@/components/SaModal";
+import { MODAL_DEFAULT, SECOND_DEFAULT, panelsToSave, parsePanels, seisDefault, type ModalUi, type SecondUi, type SeisUi } from "@/lib/sa/panels";
 import { modalOf } from "@/lib/sa/modal";
 import SaSeismic from "@/components/SaSeismic";
 import SaInfluence from "@/components/SaInfluence";
-import { defaultSeis, driftOf, seismic, withSeismic, type SeisOpts } from "@/lib/sa/seismic";
+import { driftOf, seismic, withSeismic } from "@/lib/sa/seismic";
 import { solveSecond } from "@/lib/sa/second";
 import { steelChecksDam } from "@/lib/sa/stability";
 import { steelProps } from "@/lib/sa/steel";
@@ -84,28 +85,35 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState<string>(startShow ?? (start === "portal-combos" ? "env:LRFD" : "all"));
   const [ready, setReady] = useState(!restore);
+  // v2.24.0-v2.26.0 panels (second order, modal, seismic). v3.15.0 (SA-27): their settings are saved with the model
+  // (UModel.panels): takePanels reads them from a model being opened and strips them, withPanels adds them on save.
+  const [so, setSo] = useState<SecondUi>(SECOND_DEFAULT);
+  const [mo, setMo] = useState<ModalUi>(MODAL_DEFAULT);
+  const [eq, setEq] = useState<SeisUi>(seisDefault);
+  const takePanels = (m: UModel): UModel => { const p = parsePanels(m.panels); setSo(p.second); setMo(p.modal); setEq(p.seis); const { panels: _p, ...rest } = m; void _p; return rest; };
+  const withPanels = (m: UModel): UModel => { const p = panelsToSave({ second: so, modal: mo, seis: eq }); return p ? { ...m, panels: p } : m; };
 
   // Bring back the last model from this device (after mount, so the server render and the first client render match).
   useEffect(() => {
     if (!restore) return;
     const d = draftLoad();
-    if (d) { setModel(d.model); setName(d.name); setExId(""); }
+    if (d) { setModel(takePanels(d.model)); setName(d.name); setExId(""); }
     setReady(true);
   }, [restore]);
   // Keep the model as a draft on this device so a reload or going offline never loses it.
   useEffect(() => {
     if (!ready || !restore) return;
-    const t = setTimeout(() => draftSave(name, model), 400);
+    const t = setTimeout(() => draftSave(name, withPanels(model)), 400);
     return () => clearTimeout(t);
-  }, [model, name, ready, restore]);
+  }, [model, name, ready, restore, so, mo, eq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
     const nm = name.trim() || "Untitled frame";
     setName(nm);
     const sameRecord = current && current.name === nm ? current : null;
-    const res = await cloudSave(nm, model, sameRecord?.where === "account" ? sameRecord.id : undefined);
+    const res = await cloudSave(nm, withPanels(model), sameRecord?.where === "account" ? sameRecord.id : undefined);
     if (res.ok) { setCurrent({ id: res.data.id, name: nm, where: "account" }); setMsg(`Saved "${nm}" to your account.`); return; }
-    const rec = deviceSave(nm, model, sameRecord?.where === "device" ? sameRecord.id : undefined);
+    const rec = deviceSave(nm, withPanels(model), sameRecord?.where === "device" ? sameRecord.id : undefined);
     setCurrent({ id: rec.id, name: nm, where: "device" });
     setMsg(`Saved "${nm}" on this device. ${res.reason}`);
   };
@@ -117,7 +125,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
     if (c.ok) { setOpenList([...c.data, ...dev]); setCloudNote(null); } else setCloudNote(c.reason);
   };
   const openModel = (m: SavedModel) => {
-    pushHist(true); setFitKey((k) => k + 1); setModel(m.model); setName(m.name); setCurrent({ id: m.id, name: m.name, where: m.where }); setExId(""); setSel(null); setOpenList(null);
+    pushHist(true); setFitKey((k) => k + 1); setModel(takePanels(m.model)); setName(m.name); setCurrent({ id: m.id, name: m.name, where: m.where }); setExId(""); setSel(null); setOpenList(null);
     setMsg(`Opened "${m.name}".`);
   };
   const removeSaved = async (m: SavedModel) => {
@@ -129,7 +137,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   };
   const download = () => {
     const nm = name.trim() || "frame";
-    const url = URL.createObjectURL(toFile(nm, model));
+    const url = URL.createObjectURL(toFile(nm, withPanels(model)));
     const a = document.createElement("a");
     a.href = url; a.download = `${nm.replace(/[^\w\- ]+/g, "").trim() || "frame"}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -138,7 +146,7 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
     if (!f) return;
     const r = await fromFile(f);
     if (!r) { setMsg("That file isn't a CEMP frame model."); return; }
-    pushHist(true); setFitKey((k) => k + 1); setModel(r.model); setName(r.name); setCurrent(null); setExId(""); setSel(null); setMsg(`Opened "${r.name}" from the file. Save to keep it here.`);
+    pushHist(true); setFitKey((k) => k + 1); setModel(takePanels(r.model)); setName(r.name); setCurrent(null); setExId(""); setSel(null); setMsg(`Opened "${r.name}" from the file. Save to keep it here.`);
   };
 
   // ---- what to show: all loads together, one load case, one combination, or an envelope ----
@@ -174,12 +182,9 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
   const hasSteel = model.members.some((b) => steelProps(b.sec)), hasRc = model.members.some((b) => rcOf(b.sec));
   const lrfdRuns = useMemo(() => (hasSteel || hasRc ? solveCombos(model, combos.filter((c) => c.method === "LRFD")) : null), [model, combos, hasSteel, hasRc]);
   // v2.24.0 (SA-11): second-order (P-Δ) runs and buckling, worked out only while that panel is switched on.
-  const [so, setSo] = useState({ open: false, reduce: true, use: false });
   const lrfdCombos = useMemo(() => combos.filter((c) => c.method === "LRFD"), [combos]);
   const secondRuns = useMemo(() => (so.open && lrfdCombos.length ? solveSecond(model, lrfdCombos, so.reduce) : null), [so.open, so.reduce, model, lrfdCombos]);
-  const [mo, setMo] = useState<ModalUi>({ open: false, sw: null, L: 0, n: 6 });
   const modalRes = useMemo(() => (mo.open ? modalOf(model, { selfWeight: mo.sw ?? !!model.selfWeight, factors: { D: 1, L: mo.L } }, mo.n) : null), [mo, model]);
-  const [eq, setEq] = useState<{ open: boolean; o: SeisOpts }>(() => ({ open: false, o: defaultSeis({ selfWeight: true, factors: { D: 1, L: 0 } }) }));
   const seisRes = useMemo(() => (eq.open ? seismic(model, eq.o) : null), [eq, model]);
   const driftRes = useMemo(() => { if (!seisRes?.ok) return null; const d = driftOf(model, seisRes); return d.ok ? d.rows : null; }, [seisRes, model]);
   const seisApplied = !!seisRes?.ok && seisRes.loads.length > 0 && seisRes.loads.every((l) => model.loads.some((x) => x.key === l.key && x.lc === "E" && Math.abs(x.Fx - l.Fx) < 1e-6)) && model.loads.filter((x) => x.key.startsWith("eq-")).length === seisRes.loads.length;
