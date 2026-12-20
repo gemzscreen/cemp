@@ -7,12 +7,18 @@
 // results panel, Sa3dResults, which the editor shows under its tables.
 // v3.2.0 (SA-17): loads carry a load case; pick one case, an NSCP combination or all loads, and open the design part
 // for the combinations, the envelope and the steel checks about both axes (lib/sa/design3d.ts).
+// v3.10.0 (SA-22): force diagrams on the members, a printed calc sheet (components/Sa3dCalcSheet.tsx) and an Excel
+// workbook (lib/sa/xlsx3d.ts) for the loads shown.
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { APP_VERSION } from "@/lib/modules";
+import { maxAbs3, Q3_LIST, tiny3 } from "@/lib/sa/diagram3d";
+import Sa3dCalcSheet from "./Sa3dCalcSheet";
 import { analyse3, type Sa3MemberForces } from "@/lib/sa";
 import type { Sa3Model } from "@/lib/sa/frame3d";
 import { CASE_LABEL, comboText, LOAD_CASES } from "@/lib/sa/combos";
 import { accTorsion3, cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3 } from "@/lib/sa/design3d";
-import Sa3dViewer, { COLOUR_BY, type ColourBy } from "./Sa3dViewer";
+import Sa3dViewer, { COLOUR_BY, type ColourBy, type Diagram } from "./Sa3dViewer";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
 const kN = (v: number) => v / 1000, kNm = (v: number) => v / 1e6;
@@ -20,7 +26,8 @@ const big = (p: [number, number]) => (Math.abs(p[0]) > Math.abs(p[1]) ? p[0] : p
 
 /** v3.9.0 (SA-21): the results part of the 3D panel (load picker, viewer, tables, design), for any 3D model: the
  *  built-in previews and the 3D editor both use it. */
-export function Sa3dResults({ model }: { model: Sa3Model }) {
+export function Sa3dResults({ model, name }: { model: Sa3Model; name?: string }) {
+  const [diagram, setDiagram] = useState<Diagram>("none"), [printing, setPrinting] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null), [colourBy, setColourBy] = useState<ColourBy>("Mz"), [deflected, setDeflected] = useState(true);
   const [load, setLoad] = useState("all"), [design, setDesign] = useState(false), [tors, setTors] = useState<0 | 1 | -1>(0);
   const ex = useMemo(() => ({ model: tors ? accTorsion3(model, tors) : model }), [model, tors]);
@@ -31,6 +38,31 @@ export function Sa3dResults({ model }: { model: Sa3Model }) {
   }, [ex, load, combos]);
   // an edit can remove the case or combination being shown: fall back to all loads
   useEffect(() => { if (load !== "all" && !has.has(load as never) && !combos.some((c) => c.id === load)) setLoad("all"); }, [has, combos, load]);
+  const label = load === "all" ? "All loads at 1.0" : LOAD_CASES.includes(load as never) ? CASE_LABEL[load as keyof typeof CASE_LABEL]
+    : (() => { const c = combos.find((x) => x.id === load); return c ? `${c.name}: ${comboText(c, has)}` : load; })();
+  const fullLabel = tors ? `${label}, accidental torsion ${tors > 0 ? "+" : "−"}5 %` : label;
+  useEffect(() => {
+    if (!printing) return;
+    const done = () => setPrinting(false);
+    window.addEventListener("afterprint", done);
+    const t = setTimeout(() => window.print(), 200); // let the sheet render first
+    return () => { clearTimeout(t); window.removeEventListener("afterprint", done); };
+  }, [printing]);
+  const longDate = () => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const exportXlsx = async () => {
+    if (!res?.ok) return;
+    setBusy(true); setNote(null);
+    try {
+      const [{ default: ExcelJS }, { buildSa3Workbook }] = await Promise.all([import("exceljs"), import("@/lib/sa/xlsx3d")]);
+      const caseRes = Object.fromEntries([...has].flatMap((k) => { const r = analyse3(factor3(ex.model, { [k]: 1 })); return r.ok ? [[k, r]] : []; }));
+      const comboRes = Object.fromEntries(solveCombos3(ex.model, combos).flatMap((r) => (r.res.ok ? [[r.combo.id, r.res]] : [])));
+      const nm = name?.trim() || "Untitled 3D frame";
+      const buf = await buildSa3Workbook({ name: nm, date: longDate(), version: APP_VERSION, model: ex.model, cases: has, caseRes, combos, comboRes, shown: { label: fullLabel, res } }, ExcelJS);
+      const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })), a = document.createElement("a");
+      a.href = url; a.download = `${nm.replace(/[^\w\- ]+/g, "").trim() || "frame3d"}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { setNote(`Couldn't make the workbook: ${(e as Error).message}`); }
+    finally { setBusy(false); }
+  };
   const top = res?.ok ? Object.entries(res.disp).map(([id, d]) => ({ id, d, t: Math.hypot(d.ux, d.uy, d.uz) })).sort((p, q) => q.t - p.t).slice(0, 8) : [];
   return (
     <>
@@ -47,9 +79,20 @@ export function Sa3dResults({ model }: { model: Sa3Model }) {
         <>
           <div className="sa-3d-opts">
             <label className="fine">Colour <select value={colourBy} onChange={(e) => setColourBy(e.target.value as ColourBy)}>{COLOUR_BY.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select></label>
-            <label className="fine"><input type="checkbox" checked={deflected} onChange={(e) => setDeflected(e.target.checked)} /> Deflected shape</label>
+            <label className="fine">Diagram <select value={diagram} onChange={(e) => setDiagram(e.target.value as Diagram)}>
+              <option value="none">None</option>{Q3_LIST.map((q) => <option key={q.key} value={q.key}>{q.name}</option>)}</select></label>
+            <label className="fine"><input type="checkbox" checked={deflected && diagram === "none"} disabled={diagram !== "none"} onChange={(e) => setDeflected(e.target.checked)} /> Deflected shape</label>
+            {name !== undefined && <>
+              <button type="button" className="chip" onClick={() => setPrinting(true)}>Print calc sheet</button>
+              <button type="button" className="chip" disabled={busy} onClick={exportXlsx}>{busy ? "Making workbook…" : "Excel"}</button>
+            </>}
           </div>
-          <Sa3dViewer model={ex.model} res={res} sel={sel} onSelect={setSel} colourBy={colourBy} deflected={deflected} />
+          {note && <p className="err">{note}</p>}
+          <Sa3dViewer model={ex.model} res={res} sel={sel} onSelect={setSel} colourBy={colourBy} deflected={deflected && diagram === "none"} diagram={diagram} />
+          {diagram !== "none" && maxAbs3(res, diagram) <= tiny3(diagram) && <p className="fine">There is no {Q3_LIST.find((q) => q.key === diagram)!.name.toLowerCase()} in any member under these loads, so there is nothing to draw.</p>}
+          {diagram !== "none" && maxAbs3(res, diagram) > tiny3(diagram) && <p className="fine">{Q3_LIST.find((q) => q.key === diagram)!.name} in {Q3_LIST.find((q) => q.key === diagram)!.unit}, drawn {diagram === "Mz" || diagram === "My" ? "on the tension side, " : ""}in the member&apos;s {Q3_LIST.find((q) => q.key === diagram)!.plane === "y" ? "x-y" : "x-z"} plane. Tick Labels for each member&apos;s largest value, or pick a member.</p>}
+          {printing && typeof document !== "undefined" && createPortal(
+            <div className="sa3-print"><Sa3dCalcSheet name={name ?? ""} date={longDate()} version={APP_VERSION} model={ex.model} res={res} label={fullLabel} combos={combos} cases={has} /></div>, document.body)}
           <p className="fine">Drag to turn the model (one finger on a phone), pinch or scroll to zoom, and click or tap a member to see its forces.</p>
           {sel && res.members[sel] && <MemberCard id={sel} m={res.members[sel]} onClose={() => setSel(null)} />}
           <p className="fine">{ex.model.nodes.length} nodes, {ex.model.members.length} members, {res.free} unknowns; band {res.band.used} wide after renumbering ({res.band.given} as entered); solved in {res.ms} ms.{res.auto.length ? ` ${res.auto.length} rotations at truss joints held automatically.` : ""}</p>

@@ -1292,3 +1292,13 @@ html[data-theme="dark"] .dupa tr.grand td { background: transparent; }
 .sa-3ded-grid { display: flex; flex-wrap: wrap; gap: .5rem .8rem; margin: .4rem 0; }
 .sa-3ded-grid label { display: flex; flex-direction: column; font-size: .72rem; color: var(--muted); gap: .15rem; }
 .sa-tbl tr.on td { background: rgba(217, 72, 15, .06); }
+
+/* v3.10.0 (SA-22): 3D diagrams and the 3D calc sheet (printed from a box placed straight under <body>) */
+.sa-3dv-dia polyline.edge { stroke: var(--ink); }
+.sa-3dv-lbl.dia { font-size: 10px; paint-order: stroke; stroke: var(--paper, #fff); stroke-width: 3px; }
+.sa3-print { display: none; }
+@media print {
+  body:has(> .sa3-print) > :not(.sa3-print) { display: none !important; }
+  body > .sa3-print { display: block; }
+  .sa-calc .sa-3dv-svg.print { border: 0; background: none; max-width: none; aspect-ratio: auto; }
+}

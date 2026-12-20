@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.10.0: Structural Analysis, 3D results: diagrams, calc sheet and Excel, SA-22 (2026-12-20)
+
+- **Force diagrams on the 3D members** (Diagram picker beside Colour): main bending Mz, sideways bending My, shears Vy and Vz, axial force N and torsion T. Each is drawn in the member's own plane for that force (Mz and Vy along local y, My and Vz along local z); bending is drawn on the tension side (−y for a sagging Mz, +z for a positive My). Blue positive, red negative; the largest diagram stands out 15 % of the model's size. Labels writes each member's largest value; picking a member highlights its diagram and value. 21 points per member plus the point of zero shear where a moment peaks (`lib/sa/diagram3d.ts`). A force that is only round-off (under 0.5 N or 0.5 N·m) isn't drawn, so a truss model shows no bending noise.
+- **Print calc sheet** for 3D (`components/Sa3dCalcSheet.tsx`, A4 portrait, same style as 2D): method, units, axes and signs; model drawing and tables (nodes and supports, members with L, E, G, A, Iz, Iy, J, roll, loads by case); NSCP 2015 combinations (Sec. 203.3.1 LRFD, 203.4.1 ASD); results for the loads picked on the page with drawings of the deflected shape and the Mz, My, Vy and N diagrams, reactions, equilibrium check, node movements and member forces; steel checks (NSCP 2015 Chapter 5, LRFD) when members have steel library sections.
+- **Excel** for 3D (`lib/sa/xlsx3d.ts`): Summary, Nodes, Members (L as a formula from the coordinates), Loads, Case reactions, Combinations (factors in blue; every combination's reactions as SUMPRODUCT formulas, so a changed factor recalculates), Results and Diagrams (forces at every point along every member).
+- The Print calc sheet and Excel buttons appear in the 3D editor's results.
+- No engine change. Checks: new `scripts/sa-3d-results-check.ts` (19 checks: simply supported beam Mz = wL²/8 drawn below, sideways load My = wL²/8 drawn on +Z, cantilever column base moment PL on the tension face, shear wL/2, diagram peaks equal the member maxima for every built-in model, scaling; the workbook recalculated in LibreOffice gives every member length and all 1,044 combination reactions of the steel building equal to the combinations solved directly). Three 3D sheets added to the print check (A4, nothing past the margin, no drawing split). All SA checks, check-content, audit and build pass. Not tried in a real browser here.
+- Still open: 3D drawing on a canvas, undo in 3D, point and partial member loads and end hinges in 3D.
+
 ## v3.9.0: Structural Analysis, edit and save 3D models, SA-21 (2026-12-19)
 
 - **2D frame / 3D frame switch** at the top of /analysis (`components/SaWorkspace.tsx`). The choice is remembered on this device. The 2D editor stays loaded while 3D is shown, so its undo history survives a switch.

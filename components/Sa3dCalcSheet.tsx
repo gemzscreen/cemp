@@ -1,0 +1,126 @@
+"use client";
+// v3.10.0 (SA-22): printed calculation sheet for a 3D frame, A4 portrait, in the same style as the 2D sheet
+// (components/SaCalcSheet.tsx). Rendered only while printing (Sa3dResults puts it in a box straight under <body> and
+// calls window.print()). Sections: 1 method and units, 2 model (drawing and input tables), 3 load combinations,
+// 4 results for the loads picked on the page (drawings of the deflected shape and the force diagrams, reactions,
+// movements, member forces, equilibrium check), 5 steel checks when members have steel library sections.
+import { useMemo } from "react";
+import type { Sa3Model, Sa3Ok } from "@/lib/sa/frame3d";
+import { CASE_LABEL, comboText, LOAD_CASES, type Combo, type LoadCase } from "@/lib/sa/combos";
+import { solveCombos3, steelChecks3 } from "@/lib/sa/design3d";
+import { maxAbs3, Q3_LIST, tiny3, type Q3 } from "@/lib/sa/diagram3d";
+import { DOFS3 } from "@/lib/sa/edit3d";
+import { steelProps } from "@/lib/sa/steel";
+import { Sa3dPicture } from "./Sa3dViewer";
+
+const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
+const kN = (n: number) => n / 1000, kNm = (n: number) => n / 1e6;
+const big = (p: [number, number]) => (Math.abs(p[0]) > Math.abs(p[1]) ? p[0] : p[1]);
+
+export default function Sa3dCalcSheet({ name, date, version, model, res, label, combos, cases }: {
+  name: string; date: string; version: string; model: Sa3Model; res: Sa3Ok; label: string; combos: Combo[]; cases: Set<LoadCase>;
+}) {
+  const P = new Map(model.nodes.map((n) => [n.id, n]));
+  const len = (a: string, b: string) => { const A = P.get(a)!, B = P.get(b)!; return Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) / 1000; };
+  const ml = model.memberLoads ?? [];
+  const figs = (["Mz", "My", "Vy", "N"] as Q3[]).filter((q) => maxAbs3(res, q) > tiny3(q));
+  const hasSteel = model.members.some((b) => steelProps(b.sec));
+  const steel = useMemo(() => (hasSteel && combos.length ? steelChecks3(model, solveCombos3(model, combos)) : null), [model, combos, hasSteel]);
+  const sum = res.residual, eq = Math.max(...sum.slice(0, 3).map(Math.abs)) / 1000, eqM = Math.max(...sum.slice(3).map(Math.abs)) / 1e6;
+  let n = 0; const sec = () => ++n;
+  return (
+    <article className="sa-calc">
+      <header className="sa-calc-head">
+        <div>
+          <h1>{name || "Untitled 3D frame"}</h1>
+          <p>Structural analysis calculation sheet · 3D frame, stiffness method</p>
+        </div>
+        <table><tbody>
+          <tr><th>Date</th><td>{date}</td></tr>
+          <tr><th>Prepared by</th><td className="sa-calc-line" /></tr>
+          <tr><th>Checked by</th><td className="sa-calc-line" /></tr>
+          <tr><th>Program</th><td>CEMP {version}</td></tr>
+        </tbody></table>
+      </header>
+
+      <section>
+        <h2>{sec()}. Method and units</h2>
+        <p>Linear elastic, first-order analysis by the direct stiffness method in three dimensions: six movements at each node (ux, uy, uz, rx, ry, rz), Euler-Bernoulli members bending about both axes with St Venant torsion (warping ignored), shear deformation ignored, small deflections. Truss bars carry axial force only.</p>
+        <p>Global axes X right, Y up, Z towards the viewer. Member local x runs from end a to end b; for a member that isn&apos;t vertical, local y lies in the vertical plane through it and points up, and z = x × y; for a vertical member z is global Z. Roll turns y and z about x. Iz is for bending in the local x-y plane, Iy for the x-z plane.</p>
+        <p>Units: m, kN, kN/m, kN·m; E and G in MPa, A in mm², I and J in ×10⁶ mm⁴, movements in mm. Member forces on the cut face looking from a to b: N tension positive; Mz positive sagging (tension on −y); My positive with tension on +z. Moment diagrams are drawn on the tension side.</p>
+      </section>
+
+      <section>
+        <h2>{sec()}. Model</h2>
+        <div className="sa-calc-fig"><Sa3dPicture model={model} res={res} /></div>
+        <table className="sa-calc-tbl"><caption>Nodes and supports</caption>
+          <thead><tr><th>Node</th><th>X (m)</th><th>Y (m)</th><th>Z (m)</th><th>Support holds</th></tr></thead>
+          <tbody>{model.nodes.map((q) => {
+            const s = model.supports.find((x) => x.node === q.id);
+            const held = s ? DOFS3.filter((d) => s[d] != null).map((d) => (typeof s[d] === "number" ? `${d} spring ${f(s[d] as number, 0)}` : d)).join(", ") : "";
+            return <tr key={q.id}><td>{q.id}</td><td>{f(q.x / 1000, 3)}</td><td>{f(q.y / 1000, 3)}</td><td>{f(q.z / 1000, 3)}</td><td>{held}</td></tr>;
+          })}</tbody>
+        </table>
+        <table className="sa-calc-tbl"><caption>Members</caption>
+          <thead><tr><th>Member</th><th>Nodes</th><th>Section</th><th>L (m)</th><th>E (MPa)</th><th>G (MPa)</th><th>A (mm²)</th><th>Iz</th><th>Iy</th><th>J (×10⁶ mm⁴)</th><th>Roll</th></tr></thead>
+          <tbody>{model.members.map((b) => (
+            <tr key={b.id}><td>{b.id}{b.truss ? " (truss)" : ""}</td><td>{b.a}–{b.b}</td><td>{b.sec ?? "Custom"}</td><td>{f(len(b.a, b.b), 3)}</td><td>{f(b.E, 0)}</td><td>{f(b.G, 0)}</td><td>{f(b.A, 0)}</td>
+              <td>{f(b.Iz / 1e6, 2)}</td><td>{f(b.Iy / 1e6, 2)}</td><td>{f(b.J / 1e6, 3)}</td><td>{b.roll ? `${f(b.roll, 0)}°` : ""}</td></tr>))}</tbody>
+        </table>
+        {(model.loads.length > 0 || ml.length > 0) && (
+          <table className="sa-calc-tbl"><caption>Loads, service level</caption>
+            <thead><tr><th>Case</th><th>On</th><th>Axes</th><th>Values</th></tr></thead>
+            <tbody>
+              {model.loads.map((l, i) => <tr key={`n${i}`}><td>{l.lc ?? "D"}</td><td>Node {l.node}</td><td>Global</td>
+                <td>{[...(["Fx", "Fy", "Fz"] as const).flatMap((k) => (l[k] ? [`${k} ${f(kN(l[k]!))} kN`] : [])), ...(["Mx", "My", "Mz"] as const).flatMap((k) => (l[k] ? [`${k} ${f(kNm(l[k]!))} kN·m`] : []))].join(", ") || "0"}</td></tr>)}
+              {ml.map((l, i) => <tr key={`m${i}`}><td>{l.lc ?? "D"}</td><td>Member {l.member}, uniform</td><td>{l.axes === "global" ? "Global" : "Member"}</td>
+                <td>{(["wx", "wy", "wz"] as const).flatMap((k) => (l[k] ? [`${k} ${f(l[k]!)} kN/m`] : [])).join(", ") || "0"}</td></tr>)}
+            </tbody>
+          </table>)}
+        {cases.size > 0 && <p className="sa-calc-note">Load cases: {LOAD_CASES.filter((k) => cases.has(k)).map((k) => CASE_LABEL[k]).join("; ")}.</p>}
+      </section>
+
+      {combos.length > 0 && (
+        <section>
+          <h2>{sec()}. Load combinations</h2>
+          <p>NSCP 2015 basic combinations, Sec. 203.3.1 (LRFD) and Sec. 203.4.1 (ASD), with F, H, T and R taken as zero and lateral loads both ways. Combinations identical for these loads are listed once.</p>
+          <table className="sa-calc-tbl sa-calc-combos"><tbody>{combos.map((c) => <tr key={c.id}><td>{c.name}</td><td>{comboText(c, cases)}</td></tr>)}</tbody></table>
+        </section>
+      )}
+
+      <section className="sa-calc-break">
+        <h2>{sec()}. Results: {label}</h2>
+        <div className="sa-calc-figs">
+          <figure className="sa-calc-fig"><figcaption>Deflected shape</figcaption><Sa3dPicture model={model} res={res} deflected /></figure>
+          {figs.map((q) => { const s = Q3_LIST.find((x) => x.key === q)!; return <figure key={q} className="sa-calc-fig"><figcaption>{s.name} ({s.unit})</figcaption><Sa3dPicture model={model} res={res} diagram={q} /></figure>; })}
+        </div>
+        <p className="sa-calc-note">Drawn in the standard 3D view; the mark at the bottom left of each drawing shows X, Y and Z. Blue is positive and red negative; the largest values are written on the drawing and every member&apos;s largest value is in the tables below.</p>
+        <table className="sa-calc-tbl"><caption>Reactions</caption>
+          <thead><tr><th>Node</th><th>Fx</th><th>Fy</th><th>Fz (kN)</th><th>Mx</th><th>My</th><th>Mz (kN·m)</th></tr></thead>
+          <tbody>{Object.entries(res.reactions).map(([id, r]) => <tr key={id}><td>{id}</td><td>{f(kN(r.Fx))}</td><td>{f(kN(r.Fy))}</td><td>{f(kN(r.Fz))}</td><td>{f(kNm(r.Mx))}</td><td>{f(kNm(r.My))}</td><td>{f(kNm(r.Mz))}</td></tr>)}</tbody>
+        </table>
+        <p className="sa-calc-note">Equilibrium check: Σ loads + Σ reactions = {f(eq, 4)} kN and {f(eqM, 4)} kN·m at most (should be about zero).</p>
+        <table className="sa-calc-tbl"><caption>Node movements</caption>
+          <thead><tr><th>Node</th><th>ux</th><th>uy</th><th>uz (mm)</th><th>rx</th><th>ry</th><th>rz (mrad)</th></tr></thead>
+          <tbody>{model.nodes.slice(0, 80).map((q) => { const d = res.disp[q.id]; return <tr key={q.id}><td>{q.id}</td><td>{f(d.ux, 3)}</td><td>{f(d.uy, 3)}</td><td>{f(d.uz, 3)}</td><td>{f(d.rx * 1000, 3)}</td><td>{f(d.ry * 1000, 3)}</td><td>{f(d.rz * 1000, 3)}</td></tr>; })}</tbody>
+        </table>
+        {model.nodes.length > 80 && <p className="sa-calc-note">First 80 of {model.nodes.length} nodes; the Excel workbook lists them all.</p>}
+        <table className="sa-calc-tbl"><caption>Member forces, largest along each member</caption>
+          <thead><tr><th>Member</th><th>N (kN)</th><th>Vy</th><th>Vz (kN)</th><th>T</th><th>My</th><th>Mz (kN·m)</th></tr></thead>
+          <tbody>{Object.entries(res.members).slice(0, 120).map(([id, m]) => <tr key={id}><td>{id}</td><td>{f(kN(big(m.max.N)))}</td><td>{f(kN(big(m.max.Vy)))}</td><td>{f(kN(big(m.max.Vz)))}</td><td>{f(kNm(big(m.max.T)))}</td><td>{f(kNm(big(m.max.My)))}</td><td>{f(kNm(big(m.max.Mz)))}</td></tr>)}</tbody>
+        </table>
+      </section>
+
+      {steel && steel.some((d) => d.best) && (
+        <section>
+          <h2>{sec()}. Steel member checks, NSCP 2015 Chapter 5, LRFD</h2>
+          <p>Every LRFD combination solved; each member checked about both axes (Sec. 505 compression, 506 flexure including 506.6 weak-axis bending of W shapes, 507 shear, 508.1 combined forces). First-order forces with B1 for each member&apos;s own bulge; sway P-Δ is not in these forces, so check a sway frame in 2D with the Direct Analysis Method. Torsion is not checked.</p>
+          <table className="sa-calc-tbl"><thead><tr><th>Member</th><th>Section</th><th>Ratio</th><th>Governs</th><th>Clause</th><th>Combination</th></tr></thead>
+            <tbody>{steel.filter((d) => d.best).map((d) => { const g = d.best!.parts.find((q) => q.key === d.best!.governs); return (
+              <tr key={d.id}><td>{d.id}</td><td>{d.props?.name}</td><td>{d.best!.ratio.toFixed(3)} {d.best!.ratio <= 1 ? "OK" : "NOT OK"}</td><td>{g?.label}</td><td>{g?.clause}</td><td>{d.best!.combo}</td></tr>); })}</tbody></table>
+        </section>
+      )}
+      <p className="sa-calc-note">Check the load factors against your copy of NSCP 2015 Sec. 203 before relying on the combinations.</p>
+    </article>
+  );
+}
