@@ -17,6 +17,29 @@ const LS_LIST = "cemp.sa.models", LS_DRAFT = "cemp.sa.draft";
 const ls = () => (typeof window !== "undefined" ? window.localStorage : null);
 
 /** A model read from storage or a file: check the shape so a bad file can't crash the page. */
+/** v3.20.0: shared with the 3D model (store3d.ts). Bars set on an RC beam, kept only when valid. */
+export const parseRcBars = (v: unknown): { rc?: RcBars } => {
+  if (!v || typeof v !== "object") return {};
+  const o = v as Record<string, unknown>, rc: RcBars = {};
+  const int = (x: unknown, ok: readonly number[]) => (typeof x === "number" && ok.includes(x) ? x : undefined);
+  const n = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 2 && x <= N_MAX ? x : undefined);
+  const sp = typeof o.s === "number" && Number.isFinite(o.s) && o.s >= 50 && o.s <= 600 ? o.s : undefined;
+  const set = { nb: n(o.nb), db: int(o.db, BAR_SIZES), nt: n(o.nt), dt: int(o.dt, BAR_SIZES), ds: int(o.ds, STIRRUP_SIZES), s: sp };
+  for (const [k, x] of Object.entries(set)) if (x != null) (rc as Record<string, number>)[k] = x;
+  return Object.keys(rc).length ? { rc } : {};
+};
+/** Column bars set on an RC column, kept only when valid. */
+export const parseColBars = (v: unknown): { col?: ColBars } => {
+  if (!v || typeof v !== "object") return {};
+  const o = v as Record<string, unknown>, c: ColBars = {};
+  const lay = LAYOUTS.some(([nf]) => nf === o.nf) ? (o.nf as number) : undefined, side = LAYOUTS.some(([, ns]) => ns === o.ns) ? (o.ns as number) : undefined;
+  const set = { nf: lay, ns: side, db: typeof o.db === "number" && (COL_BAR_SIZES as readonly number[]).includes(o.db) ? o.db : undefined,
+    ds: typeof o.ds === "number" && (STIRRUP_SIZES as readonly number[]).includes(o.ds) ? o.ds : undefined,
+    s: typeof o.s === "number" && Number.isFinite(o.s) && o.s >= 50 && o.s <= 600 ? o.s : undefined };
+  for (const [k, x] of Object.entries(set)) if (x != null) (c as Record<string, number>)[k] = x;
+  return Object.keys(c).length ? { col: c } : {};
+};
+
 export function parseModel(x: unknown): UModel | null {
   const m = (x && typeof x === "object" && "format" in (x as object) ? (x as { model: unknown }).model : x) as UModel;
   if (!m || typeof m !== "object") return null;
@@ -38,26 +61,7 @@ export function parseModel(x: unknown): UModel | null {
     ...(num(o.ev) && (o.ev as number) >= 0 && (o.ev as number) <= 1 ? { ev: o.ev as number } : {}),
     ...(num(o.rho) && (o.rho as number) >= 1 && (o.rho as number) <= 1.5 ? { rho: o.rho as number } : {}),
     ...(o.alt === true ? { alt: true } : {}), ...(o.crackedE === false ? { crackedE: false } : {}) });
-  const rcBars = (v: unknown) => {
-    if (!v || typeof v !== "object") return {};
-    const o = v as Record<string, unknown>, rc: RcBars = {};
-    const int = (x: unknown, ok: readonly number[]) => (typeof x === "number" && ok.includes(x) ? x : undefined);
-    const n = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 2 && x <= N_MAX ? x : undefined);
-    const sp = typeof o.s === "number" && Number.isFinite(o.s) && o.s >= 50 && o.s <= 600 ? o.s : undefined;
-    const set = { nb: n(o.nb), db: int(o.db, BAR_SIZES), nt: n(o.nt), dt: int(o.dt, BAR_SIZES), ds: int(o.ds, STIRRUP_SIZES), s: sp };
-    for (const [k, x] of Object.entries(set)) if (x != null) (rc as Record<string, number>)[k] = x;
-    return Object.keys(rc).length ? { rc } : {};
-  };
-  const colBars = (v: unknown) => {
-    if (!v || typeof v !== "object") return {};
-    const o = v as Record<string, unknown>, c: ColBars = {};
-    const lay = LAYOUTS.some(([nf]) => nf === o.nf) ? (o.nf as number) : undefined, side = LAYOUTS.some(([, ns]) => ns === o.ns) ? (o.ns as number) : undefined;
-    const set = { nf: lay, ns: side, db: typeof o.db === "number" && (COL_BAR_SIZES as readonly number[]).includes(o.db) ? o.db : undefined,
-      ds: typeof o.ds === "number" && (STIRRUP_SIZES as readonly number[]).includes(o.ds) ? o.ds : undefined,
-      s: typeof o.s === "number" && Number.isFinite(o.s) && o.s >= 50 && o.s <= 600 ? o.s : undefined };
-    for (const [k, x] of Object.entries(set)) if (x != null) (c as Record<string, number>)[k] = x;
-    return Object.keys(c).length ? { col: c } : {};
-  };
+  const rcBars = parseRcBars, colBars = parseColBars;
   const pos = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max;
   return {
     ...(m.selfWeight === true ? { selfWeight: true } : {}),

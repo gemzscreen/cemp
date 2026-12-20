@@ -2,6 +2,7 @@
 // cross-checked case in scripts/sa-3d-check.ts. Units N, mm, MPa.
 import type { Sa3Model } from "./frame3d";
 import { member3Props } from "./design3d";
+import { GRID_DEFAULT, gridFrame } from "./grid3d";
 
 const E = 200000, G = 77000;
 const fixed = { ux: true, uy: true, uz: true, rx: true, ry: true, rz: true } as const;
@@ -70,6 +71,14 @@ function pinnedFrame(): Sa3Model {
   return m;
 }
 
+/** v3.20.0 (SA-31): an RC building for the RC design in 3D: 400 × 400 columns and 300 × 600 beams (f'c 28), floors
+ *  and roof as the grid-frame maker loads them, wind along X and earthquake along Z, so the columns bend both ways. */
+function rcBuilding(): Sa3Model {
+  const m = gridFrame({ ...GRID_DEFAULT, x: [6000, 6000], z: [5000], h: [3500, 3200], col: "RC400x400-28", beam: "RC300x600-28", floorD: 12, floorL: 4.8, roofD: 8, roofLr: 1, windX: 30, selfWeight: true });
+  for (const n of m.nodes) if (n.y > 0) m.loads.push({ node: n.id, Fz: n.y > 4000 ? 9000 : 5000, lc: "E" });
+  return m;
+}
+
 export const EXAMPLES_3D: { key: string; name: string; note: string; model: Sa3Model }[] = [
   { key: "grillage", name: "L-shaped balcony beam", note: "A cantilever bent in plan carries 8 kN at its tip: the first leg bends and twists.",
     model: { nodes: [{ id: "O", x: 0, y: 0, z: 0 }, { id: "C", x: 3000, y: 0, z: 0 }, { id: "T", x: 3000, y: 0, z: 2000 }],
@@ -81,4 +90,5 @@ export const EXAMPLES_3D: { key: string; name: string; note: string; model: Sa3M
   { key: "frame", name: "2 × 2 bay, 3-storey space frame", note: "Fixed bases, beams carrying uniform loads, wind in X and Z at each floor.", model: spaceFrame(2, 3) },
   { key: "pinned", name: "One-bay frame, pinned beams, point and partial loads", note: "Beams pinned at both ends (simple connections) with self-weight, a 40 kN point load, a partial load and a triangular load; fixed columns take the wind.", model: pinnedFrame() },
   { key: "steel", name: "Steel building, 2 × 1 bays, 2 storeys (design)", note: "W10x33 columns and W12x35 beams with dead, live, roof live, wind in X and earthquake in Z: pick a combination or the envelope, and see the steel checks about both axes.", model: steelBuilding() },
+  { key: "rc", name: "RC building, 2 × 1 bays, 2 storeys (RC design)", note: "400 × 400 columns and 300 × 600 beams, f'c 28 MPa, with dead, live, roof live, wind in X and earthquake in Z: see the RC beam and column design, the columns bending about both axes.", model: rcBuilding() },
 ];

@@ -25,7 +25,9 @@ export type Sa3Member = { id: string; a: string; b: string; E: number; G: number
   sec?: string; kx?: number; ly?: number; lb?: number;
   /** v3.12.0 (SA-24): pinned at end a / end b (My and Mz released there), and the unit weight γ in kN/m³ for
    *  self-weight (default 77, steel; NSCP 2015 Table 204-1). */
-  ra?: boolean; rb?: boolean; g?: number };
+  ra?: boolean; rb?: boolean; g?: number;
+  /** v3.20.0 (SA-31), RC design only: bars set on an RC beam or column (missing values are designed). */
+  rc?: import("./rc").RcBars; col?: import("./rccol").ColBars };
 export type Sa3Support = { node: string; ux?: Fix; uy?: Fix; uz?: Fix; rx?: Fix; ry?: Fix; rz?: Fix };
 /** `lc` (v3.2.0, SA-17): the load case, default D. analyse3 applies every load at 1.0; lib/sa/design3d.ts factors them. */
 /** v3.17.0 (SA-29): src "eq" marks the seismic forces the seismic panel put in, so it can replace them. */

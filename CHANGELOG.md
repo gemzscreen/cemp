@@ -2,6 +2,20 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.20.0: Structural Analysis, RC design in 3D, SA-31 (2026-12-20)
+
+- **RC beams in 3D** (`lib/sa/rc3d.ts`, under the steel checks on the 3D page): members closer to horizontal with an RC rectangle are designed for Mz and Vy with the 2D beam design (422.2, 409.6, 422.5, 425.2.1). The section's h is along the member's local y, so a 2D frame brought into 3D gets exactly the 2D bars and ratios. New: the torsion threshold, Tth = 0.083λ√f'c (Acp²/pcp) √(1 + Nu/(0.33Ag√f'c)) and φ = 0.75 (422.7.1, Table 422.7.4.1a). Below it torsion may be neglected; above it the ratio goes over 1 and a warning says torsion bars are needed (422.7.6), which aren't designed here. A warning also shows when weak-axis bending |My| is more than 10 % of φMn, since beams are designed for Mz only.
+- **RC columns in 3D, both axes**: members closer to vertical are checked with the 2D column design about each axis. The section is turned a quarter turn for the y axis, with the side-face bars becoming the faces. Each axis has its own non-sway magnifier with k ℓu (kx·L about z, the out-of-plane length about y) and βdns from the dead load (406.6.4). Biaxial bending:
+  - one moment zero: the uniaxial P-M check, the same as the 2D page;
+  - Pu ≥ 0.1 f'c Ag: the reciprocal load method (Bresler), 1/φPni = 1/φPnx + 1/φPny − 1/φPo with φPo = 0.65 Po, and Pu ≤ φPn,max;
+  - below that, or in tension: the straight line Mcx/φMnx + Mcy/φMny ≤ 1, with the demand scaled to the surface as the uniaxial check does, so it meets the uniaxial ratio as My goes to zero.
+  NSCP 2015 has no clause of its own for biaxial bending of columns. These are the usual methods (ACI 318-14 commentary R22.4, PCA Notes). Gemz to confirm they're what he wants used. Shear Vy and Vz are each checked on their own, plus the torsion threshold and the 2D detailing limits.
+- **Bars**: designed as on the 2D page (the least steel that passes, ties at the widest 25 mm step that passes shear both ways). Bars set on a 3D member (`rc`, `col`) are kept and saved with the model, and a 2D model brought into 3D keeps its bars. There's no editor field for them in 3D yet.
+- **Second order**: with Use the second-order forces ticked, the RC design uses the P-Δ forces and leaves out the sway warning, as on the 2D page.
+- **New 3D example**: "RC building, 2 × 1 bays, 2 storeys (RC design)": 400 × 400 columns, 300 × 600 beams, f'c 28, floors and roof loaded as the grid-frame maker does, wind in X, earthquake in Z.
+- Checks: new `scripts/sa-3d-rc-check.ts` (27 checks). They cover the 2D RC frame in 3D (every beam and column gets the 2D bars, ratio and governing combination); the torsion threshold by hand (6.176 kN·m for 300 × 500, f'c 28); the turned section; Bresler exactly and its limit as My → 0; the straight line and its limit as My → 0; tension; the RC building (every member passes, columns bending both ways, ρg ≥ 1 %); bars set on members kept and saved; and a column given the beam role. All SA checks, print check, check-content, audit and build pass. Not tried in a real browser here.
+- Not in this version: the RC design isn't on the 3D calc sheet or in the 3D Excel file yet (SA-32), there's no 3D editor field for bars or for the beam/column role, and RC beam deflection and minimum depth aren't checked in 3D.
+
 ## v3.19.0: Structural Analysis, influence lines tidy-up, SA-36 (2026-12-20)
 
 - **Influence line settings saved** with the model: open or shut, response, component, node or member, the section's share of the length, the load path, and P and w. They're kept in your account, on this device, in the .json file and in the draft, and read back in range. A node or member that no longer exists falls back to the first support, node or member, and deleted members drop off the load path. Models saved before this version open with the defaults.

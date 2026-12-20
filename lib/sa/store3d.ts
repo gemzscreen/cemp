@@ -3,6 +3,7 @@
 // the engine's units (N, mm, MPa) with format "cemp-sa3/1"; the 2D lists skip these rows and the 3D lists skip 2D rows.
 import { createClient } from "@/lib/supabase/client";
 import { parseSeis3Ui } from "./panels";
+import { parseColBars, parseRcBars } from "./store";
 import { LOAD_CASES, type LoadCase } from "./combos";
 import type { Sa3Model } from "./frame3d";
 
@@ -34,6 +35,7 @@ export function parse3(x: unknown): Sa3Model | null {
       ...(typeof b.sec === "string" && b.sec.length <= 40 ? { sec: b.sec } : {}),
       ...(num(b.kx) && b.kx > 0 && b.kx <= 10 ? { kx: b.kx } : {}), ...(num(b.ly) && b.ly > 0 ? { ly: b.ly } : {}), ...(num(b.lb) && b.lb > 0 ? { lb: b.lb } : {}),
       ...(b.ra === true ? { ra: true } : {}), ...(b.rb === true ? { rb: true } : {}), ...(num(b.g) && b.g > 0 && b.g < 1000 ? { g: b.g } : {}), // v3.12.0
+      ...parseRcBars(b.rc), ...parseColBars(b.col), // v3.20.0
     })),
     supports: supports.filter((s) => str(s.node)).map((s) => ({ node: s.node as string,
       ...Object.fromEntries((["ux", "uy", "uz", "rx", "ry", "rz"] as const).flatMap((k) => { const v = fix(s[k]); return v != null ? [[k, v]] : []; })) })),
