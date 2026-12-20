@@ -24,6 +24,7 @@ import { DAM3_NOTE, steelChecksDam3 } from "@/lib/sa/dam3d";
 import { steelProps } from "@/lib/sa/steel";
 import { seis3Of } from "@/lib/sa/seismic3d";
 import type { Seis3Ui } from "@/lib/sa/panels";
+import { wind3, withoutWind3, type Wind3Ui } from "@/lib/sa/wind3d";
 import Sa3dViewer, { COLOUR_BY, type ColourBy, type Diagram } from "./Sa3dViewer";
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d) : "–");
@@ -32,7 +33,7 @@ const big = (p: [number, number]) => (Math.abs(p[0]) > Math.abs(p[1]) ? p[0] : p
 
 /** v3.9.0 (SA-21): the results part of the 3D panel (load picker, viewer, tables, design), for any 3D model: the
  *  built-in previews and the 3D editor both use it. */
-export function Sa3dResults({ model, name, seisUi }: { model: Sa3Model; name?: string; seisUi?: Seis3Ui }) {
+export function Sa3dResults({ model, name, seisUi, windUi }: { model: Sa3Model; name?: string; seisUi?: Seis3Ui; windUi?: Wind3Ui }) {
   const [diagram, setDiagram] = useState<Diagram>("none"), [printing, setPrinting] = useState(false), [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null), [colourBy, setColourBy] = useState<ColourBy>("Mz"), [deflected, setDeflected] = useState(true);
   const [load, setLoad] = useState("all"), [design, setDesign] = useState(false), [tors, setTors] = useState<0 | 1 | -1>(0);
@@ -69,8 +70,9 @@ export function Sa3dResults({ model, name, seisUi }: { model: Sa3Model; name?: s
       const runs = solveCombos3(ex.model, combos), comboRes = Object.fromEntries(runs.flatMap((r) => (r.res.ok ? [[r.combo.id, r.res]] : [])));
       // v3.21.0 (SA-32): the design and the seismic panel's result go in too (first-order design, as the calc sheet)
       const steel = dam ? steelChecksDam3(ex.model, combos).checks : steelChecks3(ex.model, runs), rc = ex.model.members.some((b) => /^RC\d+x\d+-\d+$/.test(b.sec ?? "")) ? rcChecks3(ex.model, runs) : null, seis = seisUi ? seis3Of(ex.model, seisUi) : null;
+      const wind = windUi?.open ? wind3(withoutWind3(ex.model), windUi.o, windUi.dir) : null;
       const nm = name?.trim() || "Untitled 3D frame";
-      const buf = await buildSa3Workbook({ name: nm, date: longDate(), version: APP_VERSION, model: ex.model, cases: has, caseRes, combos, comboRes, shown: { label: fullLabel, res }, steel, rc, seis }, ExcelJS);
+      const buf = await buildSa3Workbook({ name: nm, date: longDate(), version: APP_VERSION, model: ex.model, cases: has, caseRes, combos, comboRes, shown: { label: fullLabel, res }, steel, rc, seis, wind }, ExcelJS);
       const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })), a = document.createElement("a");
       a.href = url; a.download = `${nm.replace(/[^\w\- ]+/g, "").trim() || "frame3d"}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) { setNote(`Couldn't make the workbook: ${(e as Error).message}`); }
@@ -112,7 +114,7 @@ export function Sa3dResults({ model, name, seisUi }: { model: Sa3Model; name?: s
           {diagram !== "none" && maxAbs3(res, diagram) <= tiny3(diagram) && <p className="fine">There is no {Q3_LIST.find((q) => q.key === diagram)!.name.toLowerCase()} in any member under these loads, so there is nothing to draw.</p>}
           {diagram !== "none" && maxAbs3(res, diagram) > tiny3(diagram) && <p className="fine">{Q3_LIST.find((q) => q.key === diagram)!.name} in {Q3_LIST.find((q) => q.key === diagram)!.unit}, drawn {diagram === "Mz" || diagram === "My" ? "on the tension side, " : ""}in the member&apos;s {Q3_LIST.find((q) => q.key === diagram)!.plane === "y" ? "x-y" : "x-z"} plane. Tick Labels for each member&apos;s largest value, or pick a member.</p>}
           {printing && typeof document !== "undefined" && createPortal(
-            <div className="sa3-print"><Sa3dCalcSheet name={name ?? ""} date={longDate()} version={APP_VERSION} model={ex.model} res={res} label={fullLabel} combos={combos} cases={has} seisUi={seisUi} dam={dam} /></div>, document.body)}
+            <div className="sa3-print"><Sa3dCalcSheet name={name ?? ""} date={longDate()} version={APP_VERSION} model={ex.model} res={res} label={fullLabel} combos={combos} cases={has} seisUi={seisUi} windUi={windUi} dam={dam} /></div>, document.body)}
           <p className="fine">Drag to turn the model (one finger on a phone), pinch or scroll to zoom, and click or tap a member to see its forces.</p>
           {sel && res.members[sel] && <MemberCard id={sel} m={res.members[sel]} onClose={() => setSel(null)} />}
           <p className="fine">{ex.model.nodes.length} nodes, {ex.model.members.length} members, {res.free} unknowns; band {res.band.used} wide after renumbering ({res.band.given} as entered); solved in {res.ms} ms.{res.auto.length ? ` ${res.auto.length} rotations at truss joints held automatically.` : ""}</p>

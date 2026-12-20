@@ -4,6 +4,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { parseSeis3Ui } from "./panels";
 import { parseColBars, parseRcBars } from "./store";
+import { parseWind3Ui } from "./wind3d";
 import { LOAD_CASES, type LoadCase } from "./combos";
 import type { Sa3Model } from "./frame3d";
 
@@ -39,7 +40,7 @@ export function parse3(x: unknown): Sa3Model | null {
     })),
     supports: supports.filter((s) => str(s.node)).map((s) => ({ node: s.node as string,
       ...Object.fromEntries((["ux", "uy", "uz", "rx", "ry", "rz"] as const).flatMap((k) => { const v = fix(s[k]); return v != null ? [[k, v]] : []; })) })),
-    loads: loads.filter((l) => str(l.node)).map((l) => ({ node: l.node as string, ...pick(l, ["Fx", "Fy", "Fz", "Mx", "My", "Mz"]), ...lc(l.lc), ...(l.src === "eq" ? { src: "eq" as const } : {}) })),
+    loads: loads.filter((l) => str(l.node)).map((l) => ({ node: l.node as string, ...pick(l, ["Fx", "Fy", "Fz", "Mx", "My", "Mz"]), ...lc(l.lc), ...(l.src === "eq" ? { src: "eq" as const } : l.src === "wind" ? { src: "wind" as const } : {}) })),
     memberLoads: (memberLoads ?? []).filter((l) => str(l.member)).map((l) => ({ member: l.member as string, axes: l.axes === "global" ? "global" as const : "local" as const,
       // v3.12.0: point loads (at, Px, Py, Pz) and partial or trapezoidal loads (from, to, wx2, wy2, wz2); zero end values are kept
       ...(l.kind === "point" ? { kind: "point" as const, ...(num(l.at) ? { at: l.at } : {}), ...pick(l, ["Px", "Py", "Pz"]) }
@@ -48,6 +49,7 @@ export function parse3(x: unknown): Sa3Model | null {
     ...(o.selfWeight === true ? { selfWeight: true } : {}),
     // v3.18.0: the modal and seismic panel settings, checked and kept in range
     ...(o.seis && typeof o.seis === "object" ? { seis: parseSeis3Ui(o.seis) } : {}),
+    ...(o.wind && typeof o.wind === "object" ? { wind: parseWind3Ui(o.wind) } : {}), // v3.24.0
     // v3.17.0: Ev (0 to 1) and ρ (1 to 1.5) set by the seismic panel
     ...(() => { const d = o.design as Record<string, unknown> | undefined; if (!d || typeof d !== "object") return {};
       const out = { ...(num(d.ev) && d.ev >= 0 && d.ev <= 1 ? { ev: d.ev } : {}), ...(num(d.rho) && d.rho >= 1 && d.rho <= 1.5 ? { rho: d.rho } : {}) };

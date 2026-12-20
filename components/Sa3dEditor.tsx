@@ -20,6 +20,8 @@ import {
 import { Sa3dResults } from "./Sa3dPreview";
 import Sa3dDrawCanvas from "./Sa3dDrawCanvas";
 import Sa3dSeismic from "./Sa3dSeismic";
+import Sa3dWind from "./Sa3dWind";
+import { WIND3_DEFAULT, parseWind3Ui, wind3ToSave, type Wind3Ui } from "@/lib/sa/wind3d";
 import { parseSeis3Ui, seis3Default, seis3ToSave, type Seis3Ui } from "@/lib/sa/panels";
 import { copyFloorUp, levels3 } from "@/lib/sa/draw3d";
 import { redo, remember, undo, type Hist } from "@/lib/sa/edit";
@@ -50,10 +52,12 @@ export default function Sa3dEditor() {
   // v3.18.0 (SA-30): the modal and seismic panel settings are kept here and saved with the model (Sa3Model.seis);
   // takeSeis reads them from a model being opened and strips them, withSeis adds them to every saved copy.
   const [seisUi, setSeisUi] = useState<Seis3Ui>(() => seis3Default());
-  const takeSeis = (m: Sa3Model): Sa3Model => { setSeisUi(m.seis ? parseSeis3Ui(m.seis) : seis3Default(!!m.selfWeight)); const { seis: _s, ...rest } = m; void _s; return rest; };
-  const withSeis = (m: Sa3Model): Sa3Model => { const u = seis3ToSave(seisUi); return u ? { ...m, seis: u } : m; };
+  // v3.24.0 (SA-35): the wind panel's settings travel the same way (Sa3Model.wind)
+  const [windUi, setWindUi] = useState<Wind3Ui>(WIND3_DEFAULT);
+  const takeSeis = (m: Sa3Model): Sa3Model => { setSeisUi(m.seis ? parseSeis3Ui(m.seis) : seis3Default(!!m.selfWeight)); setWindUi(m.wind ? parseWind3Ui(m.wind) : WIND3_DEFAULT); const { seis: _s, wind: _w, ...rest } = m; void _s; void _w; return rest; };
+  const withSeis = (m: Sa3Model): Sa3Model => { const u = seis3ToSave(seisUi), w = wind3ToSave(windUi); return { ...m, ...(u ? { seis: u } : {}), ...(w ? { wind: w } : {}) }; };
   useEffect(() => { const d = draftLoad3(); if (d) { setModel(takeSeis(d.model)); setName(d.name); } setReady(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!ready) return; const t = setTimeout(() => draftSave3(name, withSeis(model)), 400); return () => clearTimeout(t); }, [model, name, ready, seisUi]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!ready) return; const t = setTimeout(() => draftSave3(name, withSeis(model)), 400); return () => clearTimeout(t); }, [model, name, ready, seisUi, windUi]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const probs = useMemo(() => problems3(model), [model]);
   // Every edit goes through the undo history, as in the 2D editor. Typing in a table is grouped: edits less than 0.7 s
@@ -328,10 +332,16 @@ export default function Sa3dEditor() {
           <Sa3dSeismic model={model} edit={edit} say={setMsg} ui={seisUi} setUi={setSeisUi} />
         </details>
       )}
+      {probs.length === 0 && (
+        <details className="panel sa3-seis-panel">
+          <summary className="sa-h3">Wind forces (NSCP 2015 Sec. 207)</summary>
+          <Sa3dWind model={model} edit={edit} say={setMsg} ui={windUi} setUi={setWindUi} />
+        </details>
+      )}
 
       {probs.length > 0
         ? <div className="panel"><p className="err">Fix these before the model can be solved:</p><ul className="fine">{probs.map((p) => <li key={p}>{p}</li>)}</ul></div>
-        : <div className="panel sa-3d"><h3 className="sa-h3">Results</h3><Sa3dResults model={model} name={name} seisUi={seisUi} /></div>}
+        : <div className="panel sa-3d"><h3 className="sa-h3">Results</h3><Sa3dResults model={model} name={name} seisUi={seisUi} windUi={windUi} /></div>}
     </section>
   );
 }

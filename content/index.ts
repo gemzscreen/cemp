@@ -64,6 +64,7 @@ import v3200 from "./batches/v3_20_0";
 import v3210 from "./batches/v3_21_0";
 import v3220 from "./batches/v3_22_0";
 import v3230 from "./batches/v3_23_0";
+import v3240 from "./batches/v3_24_0";
 
 /** All content batches managed as code. Older batches (v0.1–v0.3) were seeded by SQL migrations. */
-export const BATCHES: Batch[] = [v040, v050, v060, v070, v111, v120, v130, v200, v201, v202, v210, v211, v220, v230, v240, v250, v260, v270, v280, v290, v2100, v2110, v2120, v2121, v2130, v2140, v2150, v2160, v2170, v2180, v2190, v2200, v2210, v2220, v2230, v2240, v2250, v2260, v2270, v300, v310, v320, v330, v340, v341, v350, v351, v360, v370, v380, v390, v3100, v3110, v3120, v3130, v3140, v3150, v3160, v3170, v3180, v3190, v3200, v3210, v3220, v3230];
+export const BATCHES: Batch[] = [v040, v050, v060, v070, v111, v120, v130, v200, v201, v202, v210, v211, v220, v230, v240, v250, v260, v270, v280, v290, v2100, v2110, v2120, v2121, v2130, v2140, v2150, v2160, v2170, v2180, v2190, v2200, v2210, v2220, v2230, v2240, v2250, v2260, v2270, v300, v310, v320, v330, v340, v341, v350, v351, v360, v370, v380, v390, v3100, v3110, v3120, v3130, v3140, v3150, v3160, v3170, v3180, v3190, v3200, v3210, v3220, v3230, v3240];

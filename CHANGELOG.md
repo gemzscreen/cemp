@@ -2,6 +2,20 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.24.0: Structural Analysis, wind loads in 3D (NSCP 207), SA-35 (2026-12-20)
+
+- **Wind forces panel** in the 3D editor (`lib/sa/wind3d.ts`, `components/Sa3dWind.tsx`): the main wind-force resisting system of an enclosed rigid building by the directional procedure of NSCP 2015 Section 207B (ASCE 7-10 Chapter 27, Part 1), walls only:
+  - V, the basic wind speed, typed in (km/h) from Figure 207A.5-1 for the site and risk category; Kd = 0.85 (Table 207A.6-1); Kzt typed in, 1.0 for flat sites (207A.8); G = 0.85 for a rigid building (207A.9.1).
+  - Kz = 2.01 (z/zg)^(2/α), taken at 4.6 m below that height, with α and zg for exposure B (7.0, 365.76 m), C (9.5, 274.32 m) or D (11.5, 213.36 m) (Tables 207A.9-1 and 207B.3-1).
+  - qz = 0.613 Kz Kzt Kd V² (N/m², V in m/s; eq. 207B.3-1).
+  - Wall pressure coefficients (Figure 207B.4-1): windward 0.8 with qz; leeward −0.5 for L/B up to 1, −0.3 at 2, −0.2 at 4 and more (straight lines between), with qh. Internal pressure acts on both walls and cancels in the net force.
+  - Each level carries the walls from halfway down to halfway up, B ∫ (0.8 G qz + G|Cp| qh) dz by Simpson's rule. The strip below the first level goes straight into the supports. The minimum is 0.77 kPa times B × h (207B.4.7), and the forces are raised when below it. B and L come from the frame's plan size.
+  - Shown line by line with the clause, table and equation numbers, and a table per level (strip, Kz, qz, windward pressure, force).
+- **Put these in as load case W**: one force per node at each level, shared equally, marked as the panel's, so putting them in again replaces them and "Take the wind forces out" removes only them. Other W loads in the model stay. The combinations already take W both ways. Work out the other direction separately.
+- The panel's settings are saved with the 3D model. The calc sheet prints a wind section, and the Excel file gets a "Wind" sheet whose qz are live formulas of V, Kz, Kzt and Kd (yellow input cells).
+- Not in this version: roof pressures (uplift), the eccentric wind load cases of Figure 207B.4-8, components and cladding, flexible buildings (a note shows when h is over 18 m), and wind on the 2D page. Gemz to check V for the site, the exposure, and every table and equation number against his code copy.
+- Checks: new `scripts/sa-3d-wind-check.ts` (25 checks). It covers Kz against the published table for exposures B, C and D; qz by hand (2.318 kPa at 10 m, 240 km/h, C); leeward Cp; a two-storey frame whose level forces match an independent integration and whose base reactions take them; the strips; the minimum; wind along Z; replacing; saving; bad settings; and the Wind sheet's qz recalculated in LibreOffice. The print check's RC building now prints a wind section. All SA checks, print check, check-content, audit and build pass. Not tried in a real browser here.
+
 ## v3.23.0: Structural Analysis, torsional amplification and orthogonal effects in 3D, SA-34 (2026-12-20)
 
 - **Torsional amplification Ax** (NSCP 2015 Sec. 208.5.1.4, eq. 208-7; UBC 97 eq. 30-16). When you pick the ±5 % accidental torsion on the 3D results, CEMP solves load case E with it and finds, at each level and for each force direction, the storey drift at the two ends of the level across the force. Storey drift is the movement less the movement of the level below, signed along the force. Where the larger end drift is more than 1.2 times the average of the two ends (torsional irregularity, Table 208-10 type 1), that level's torque is multiplied by Ax = (δmax / 1.2δavg)², from 1 up to 3.0. Ends moving opposite ways give a small average and so a large Ax. A table under the torsion option shows each level's end drifts, δmax/δavg and Ax, and the label of the loads shown adds "× Ax" when any level is amplified. Gemz to check the equation number and Table 208-10 against his code copy.

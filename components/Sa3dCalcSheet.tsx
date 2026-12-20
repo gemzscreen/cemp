@@ -14,6 +14,7 @@ import { describeLoad3, DOFS3 } from "@/lib/sa/edit3d";
 import { steelProps } from "@/lib/sa/steel";
 import { rcChecks3 } from "@/lib/sa/rc3d";
 import { DAM3_NOTE, steelChecksDam3 } from "@/lib/sa/dam3d";
+import { EXPOSURE, wind3, withoutWind3, type Wind3Ui } from "@/lib/sa/wind3d";
 import { rcOf } from "@/lib/sa/rc";
 import { seis3Of } from "@/lib/sa/seismic3d";
 import type { Seis3Ui } from "@/lib/sa/panels";
@@ -24,12 +25,14 @@ const f = (x: number, d = 2) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 * 10 **
 const kN = (n: number) => n / 1000, kNm = (n: number) => n / 1e6;
 const big = (p: [number, number]) => (Math.abs(p[0]) > Math.abs(p[1]) ? p[0] : p[1]);
 
-export default function Sa3dCalcSheet({ name, date, version, model, res, label, combos, cases, seisUi, dam }: {
+export default function Sa3dCalcSheet({ name, date, version, model, res, label, combos, cases, seisUi, windUi, dam }: {
   name: string; date: string; version: string; model: Sa3Model; res: Sa3Ok; label: string; combos: Combo[]; cases: Set<LoadCase>;
   /** v3.21.0: the 3D seismic panel's settings; its result prints when the panel's seismic part is open. */
   seisUi?: Seis3Ui;
   /** v3.22.0: steel checks by the Direct Analysis Method, as on the page. */
   dam?: boolean;
+  /** v3.24.0: the wind panel's settings; its result prints when the panel is open. */
+  windUi?: Wind3Ui;
 }) {
   const P = new Map(model.nodes.map((n) => [n.id, n]));
   const len = (a: string, b: string) => { const A = P.get(a)!, B = P.get(b)!; return Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) / 1000; };
@@ -41,6 +44,7 @@ export default function Sa3dCalcSheet({ name, date, version, model, res, label, 
   const steel = useMemo(() => (hasSteel && runs ? (dam ? steelChecksDam3(model, combos).checks : steelChecks3(model, runs)) : null), [model, runs, hasSteel, dam, combos]);
   const rc = useMemo(() => (hasRc && runs ? rcChecks3(model, runs) : null), [model, runs, hasRc]);
   const seis = useMemo(() => (seisUi ? seis3Of(model, seisUi) : null), [model, seisUi]);
+  const wind = useMemo(() => (windUi?.open ? wind3(withoutWind3(model), windUi.o, windUi.dir) : null), [model, windUi]);
   const sum = res.residual, eq = Math.max(...sum.slice(0, 3).map(Math.abs)) / 1000, eqM = Math.max(...sum.slice(3).map(Math.abs)) / 1e6;
   let n = 0; const sec = () => ++n;
   return (
@@ -163,6 +167,23 @@ export default function Sa3dCalcSheet({ name, date, version, model, res, label, 
             {seis.drift && <><h3>Storey drift along {seis.ui.dir}, 208.6.4 and 208.6.5 (ΔM = 0.7RΔs, ρ = 1, cracked RC)</h3><DriftTable rows={seis.drift} className="sa-calc-tbl" /></>}
             {seis.orth?.ok && <p>Orthogonal effects (208.7.1): the forces put in as E are 100 % of these along {seis.ui.dir} plus {seis.orth.sign > 0 ? "" : "minus "}30 % of the forces along {seis.orth.other} worked out the same way ({f(0.3 * seis.orth.Vother, 2)} kN of {f(seis.orth.Vother, 2)} kN); ρ = {f(seis.orth.rho, 2)}.</p>}
             <p className="sa-calc-note">Forces act one way along {seis.ui.dir}; the combinations with E take them reversed too. Accidental torsion is the ±5 % option on the page (208.5.1.3).</p>
+          </>)}
+        </section>
+      )}
+      {wind && (
+        <section>
+          <h2>{sec()}. Wind forces on the walls along {wind.ok ? wind.dir : windUi?.dir}, NSCP 2015 Section 207B (directional procedure)</h2>
+          {!wind.ok ? <p>{wind.reason}</p> : (<>
+            <ol>
+              <li>V = {f(wind.o.V, 0)} km/h = {f(wind.o.V / 3.6, 2)} m/s (Figure 207A.5-1); Kd = {f(wind.o.Kd, 2)} (Table 207A.6-1); Kzt = {f(wind.o.Kzt, 2)} (207A.8); G = {f(wind.o.G, 2)} (207A.9.1); exposure {wind.o.exposure}, α = {EXPOSURE[wind.o.exposure].alpha}, zg = {EXPOSURE[wind.o.exposure].zg} m (Table 207A.9-1).</li>
+              <li>h = {f(wind.h, 2)} m, B = {f(wind.B, 2)} m, L = {f(wind.L, 2)} m, L/B = {f(wind.LB, 3)}; Kh = {f(wind.Kh, 3)}; qh = 0.613 Kh Kzt Kd V² = {f(wind.qh, 3)} kPa (eq. 207B.3-1).</li>
+              <li>Cp windward 0.8 (with qz), leeward {f(wind.cpl, 3)} (with qh), Figure 207B.4-1; internal pressure cancels in the net force.</li>
+              <li>Level force = B ∫ (0.8 G qz + G|Cp| qh) dz over its strip; total {f(wind.total, 2)} kN, of which {f(wind.base, 2)} kN goes straight to the supports; minimum 0.77 kPa × B × h = {f(wind.minimum, 2)} kN (207B.4.7){wind.scale > 1 ? `, forces raised by ${f(wind.scale, 3)}` : ""}.</li>
+            </ol>
+            <table className="sa-calc-tbl"><thead><tr><th>Level z (m)</th><th>Strip (m)</th><th>Kz</th><th>qz (kPa)</th><th>Force (kN)</th></tr></thead>
+              <tbody>{wind.levels.map((l) => <tr key={l.y}><td>{f(l.z, 2)}</td><td>{f(l.from, 2)} to {f(l.to, 2)}</td><td>{f(l.Kz, 3)}</td><td>{f(l.qz, 3)}</td><td>{f(l.F, 2)}</td></tr>)}</tbody></table>
+            {wind.notes.map((t) => <p key={t} className="sa-calc-note">{t}</p>)}
+            <p className="sa-calc-note">Walls only; roof pressures and the eccentric wind cases (Figure 207B.4-8) are not included.</p>
           </>)}
         </section>
       )}
