@@ -121,6 +121,7 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v3.19.0 | Structural Analysis: influence lines tidy-up (SA-36): settings saved with the model, effect of your own P and w, influence line on the calc sheet and in Excel 🔄 |
 | v3.20.0 | Structural Analysis: RC design in 3D (SA-31): RC beams with the torsion threshold, RC columns about both axes with biaxial bending, RC building example 🔄 |
 | v3.21.0 | Structural Analysis: 3D design and seismic on the calc sheet and in Excel (SA-32): RC design and seismic sections on the 3D calc sheet, Design and Seismic sheets in the 3D workbook 🔄 |
+| v3.22.0 | Structural Analysis: Direct Analysis Method in 3D (SA-33): second-order steel checks with notional loads in X and Z, 0.8τbEI, K = 1 🔄 |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |
