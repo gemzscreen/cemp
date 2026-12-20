@@ -64,7 +64,7 @@ export default function Help() {
           <li><strong>Publishing:</strong> review each entry against your code copy, then publish (one by one, or in bulk from the review queue). The database refuses entries without a clause reference (practice/code) or a hand-check (tools).</li>
           <li><strong><Link href="/admin/audit">Content audit &amp; release gate</Link></strong>: blockers (unsynced batches, unpublished entries, missing refs/hand-checks, hand-check drift, problems linking to unpublished tools) and warnings (verify flags, in-app edits not yet copied to the repo).</li>
           <li><strong>API keys</strong> for darkwizscroll / DARKWIZ CT: Admin → Integration API keys; docs at <Link href="/api-docs">API docs</Link>. Only published content is served.</li>
-          <li><strong>Users:</strong> sign-ups are off; invite users from Supabase Auth. New users are viewers; promote an editor with SQL (<code>update public.profiles set role = &apos;editor&apos; where email = …</code>).</li>
+          <li><strong>Users:</strong> sign-ups are off; invite users from Supabase Auth. An invited user can also use <em>Continue with Google</em> with the invited email (once Google is set up; see CLAUDE.md); a Google account with no invite is refused. New users are viewers; promote an editor with SQL (<code>update public.profiles set role = &apos;editor&apos; where email = …</code>).</li>
         </ul>
       </section>
     </div>

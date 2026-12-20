@@ -2,6 +2,16 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.11.0: Sign in with Google, SA-23 (2026-12-20)
+
+- **Continue with Google** on the sign-in page, above email and password, with an "or with your email" divider. It asks Google to show the account picker, so someone with several Google accounts can pick the invited one. After Google it returns through `/auth/callback` and on to the page the person was going to.
+- **Invite-only stays.** No code creates users: Supabase refuses a Google account whose email has no invited CEMP user while "Allow new users to sign up" is off, and the sign-in page says "That Google account isn't invited to CEMP…". An invited user who signs in with Google using the invited email is linked to their existing account, with the same role.
+- **Plain messages** for a cancelled Google sign-in, a failed one, and an expired email link (older `?error=1` links still read as expired). Raw error text from Supabase or Google is never shown.
+- **Hidden until set up**: the button shows only when the Vercel variable `NEXT_PUBLIC_GOOGLE_SIGNIN` is `on`, so merging this changes nothing on the live sign-in page until Google is set up in Supabase. `.env.example` lists the variable.
+- `next` after sign-in now goes through one `safeNext` (same-site paths only) on the sign-in page too, not only in the callback.
+- Help → For the admin mentions Google sign-in for invited users.
+- No database or Supabase setting changed by this PR. Setup steps are in the PR and in CLAUDE.md. Checks: new `scripts/auth-check.ts` (22 checks). check-content, audit and build pass; no Structural Analysis code changed. Not tried against Google here, since the provider isn't set up yet.
+
 ## v3.10.0: Structural Analysis, 3D results: diagrams, calc sheet and Excel, SA-22 (2026-12-20)
 
 - **Force diagrams on the 3D members** (Diagram picker beside Colour): main bending Mz, sideways bending My, shears Vy and Vz, axial force N and torsion T. Each is drawn in the member's own plane for that force (Mz and Vy along local y, My and Vz along local z); bending is drawn on the tension side (−y for a sagging Mz, +z for a positive My). Blue positive, red negative; the largest diagram stands out 15 % of the model's size. Labels writes each member's largest value; picking a member highlights its diagram and value. 21 points per member plus the point of zero shear where a moment peaks (`lib/sa/diagram3d.ts`). A force that is only round-off (under 0.5 N or 0.5 N·m) isn't drawn, so a truss model shows no bending noise.

@@ -126,6 +126,10 @@ input[type="checkbox"], input[type="radio"] { width: auto; padding: 0; flex: non
 .btn:disabled { opacity: .6; cursor: default; }
 .btn.ghost { background: transparent; color: var(--navy); border: 1px solid var(--line); margin-top: .5rem; }
 .btn.small { width: auto; margin: 0; padding: .3rem .7rem; font-size: .78rem; background: rgba(255,255,255,.12); }
+/* v3.11.0 (SA-23): Google sign-in button and the divider under it */
+.btn.google { display: flex; align-items: center; justify-content: center; gap: .6rem; background: #fff; color: #1f1f1f; border: 1px solid #747775; font-weight: 600; margin-top: .4rem; }
+.login-or { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .78rem; margin: 1rem 0 0; }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 .msg { margin-top: .9rem; font-size: .85rem; padding: .55rem .7rem; border-radius: 6px; }
 .msg.err { background: var(--avoid-bg); color: #8a4310; }
 .msg.ok { background: var(--safe-bg); color: #1d4e83; }
