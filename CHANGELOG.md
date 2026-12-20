@@ -2,6 +2,13 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.21.0: Structural Analysis, 3D design and seismic on the calc sheet and in Excel, SA-32 (2026-12-20)
+
+- **3D calc sheet**: a new section with the RC beam and column design (bars, ratio, what governs with its clause, and the combination for each member, then any warnings), after the steel checks. When the seismic panel's forces are switched on, another section prints the seismic forces along the chosen direction: the working line by line for the static procedure (208.5.2), or the spectrum, modes and scaling for the response spectrum (208.5.3), then the storey forces and shears and the storey drift table (208.6.4, 208.6.5).
+- **3D Excel workbook**: a "Design" sheet, with one row per steel and RC member: kind, section, bars, ratio (red when over 1), what governs, clause and combination. Also a "Seismic" sheet with the levels, weights and forces, the storey shears as live running sums, and the drift table.
+- The design on the sheet and in the workbook uses first-order forces, as the page does unless you tick Use the second-order forces. The seismic section and sheet follow the panel's saved settings, so they match what the panel shows.
+- Checks: new `scripts/sa-3d-sheet-check.ts` (14 checks). It covers the RC building's Design rows matching the page (kind, ratio, combination, bars); the Seismic sheet's base shear recalculated in LibreOffice to the panel's V; the steel building's Design rows; no Design or Seismic sheet when there's nothing to show; and `seis3Of` matching the panel for static and response spectrum. The print check has a new job, the RC building with the seismic forces along Z. All SA checks, print check, check-content, audit and build pass. Not tried in a real browser here.
+
 ## v3.20.0: Structural Analysis, RC design in 3D, SA-31 (2026-12-20)
 
 - **RC beams in 3D** (`lib/sa/rc3d.ts`, under the steel checks on the 3D page): members closer to horizontal with an RC rectangle are designed for Mz and Vy with the 2D beam design (422.2, 409.6, 422.5, 425.2.1). The section's h is along the member's local y, so a 2D frame brought into 3D gets exactly the 2D bars and ratios. New: the torsion threshold, Tth = 0.083λ√f'c (Acp²/pcp) √(1 + Nu/(0.33Ag√f'c)) and φ = 0.75 (422.7.1, Table 422.7.4.1a). Below it torsion may be neglected; above it the ratio goes over 1 and a warning says torsion bars are needed (422.7.6), which aren't designed here. A warning also shows when weak-axis bending |My| is more than 10 % of φMn, since beams are designed for Mz only.

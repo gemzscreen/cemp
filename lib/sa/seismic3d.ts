@@ -180,3 +180,14 @@ export function rsa3(m: Sa3Model, o: SeisOpts, dir: SeisDir, frac = 0.9, nModes 
   const T1 = modes.reduce((a, q) => (q.share > a.share ? q : a), modes[0]).T;
   return { ok: true, dir, Ca: st.Ca, Cv: st.Cv, I: st.I, R: st.R, Ev: st.Ev, rho: st.rho, T: T1, modes, share, Vdyn, Vstatic: st.V, target, scale, V, levels, loads, notes };
 }
+
+/** v3.21.0 (SA-32): what the 3D seismic panel shows for its saved settings, for the calc sheet and the workbook:
+ *  the static result, the response spectrum result when that procedure is picked, the one in use and its drift.
+ *  The panel's own forces are left out while working it out, as in the panel. null when the panel is shut. */
+export function seis3Of(m: Sa3Model, ui: import("./panels").Seis3Ui) {
+  if (!ui.open) return null;
+  const clean = withoutSeismic3(m), stat = seismic3(clean, ui.o, ui.dir), dyn = ui.proc === "rsa" ? rsa3(clean, ui.o, ui.dir, ui.frac) : null;
+  const res = ui.proc === "rsa" ? dyn! : stat;
+  const d = res.ok ? drift3(clean, res) : null;
+  return { ui, stat, dyn, res, drift: d && d.ok ? d.rows : null };
+}
