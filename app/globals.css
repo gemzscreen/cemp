@@ -1309,3 +1309,22 @@ html[data-theme="dark"] .dupa tr.grand td { background: transparent; }
 
 /* v3.12.0 (SA-24) */
 .sa-3ded-sw { display: flex; align-items: center; gap: .4rem; margin: .5rem 0 0; }
+
+/* v3.13.0 (SA-25): drawing on the 3D view */
+.sa3-draw-panel summary { cursor: pointer; }
+.sa3-draw { margin: .4rem 0; }
+.sa-3d-tools { display: inline-flex; flex-wrap: wrap; gap: .3rem; }
+.sa-3d-tools .chip { cursor: pointer; }
+.sa3-draw-box { touch-action: none; user-select: none; }
+.sa3-draw-box svg { cursor: crosshair; }
+.sa3-draw-box.tool-turn svg { cursor: grab; }
+.sa3-draw-m line { stroke: #8a9bb0; stroke-width: 2.2; stroke-linecap: round; }
+.sa3-draw-m.on-plane line { stroke: #1f3a5c; stroke-width: 3.2; }
+.sa3-draw-n circle { fill: #fff; stroke: #1f3a5c; stroke-width: 1.5; }
+.sa3-draw-n.on-plane circle { fill: #1f3a5c; }
+.sa3-draw-n.from circle { fill: #d9480f; stroke: #d9480f; }
+.sa3-draw-n rect { fill: #f2c94c; stroke: #1f3a5c; stroke-width: 1; }
+.sa3-draw-n text { font-size: 10px; fill: #5b6b7e; pointer-events: none; }
+.sa3-draw-rubber { stroke: #d9480f; stroke-width: 2; stroke-dasharray: 5 4; }
+.sa3-draw-cursor circle { fill: none; stroke: #d9480f; stroke-width: 1.5; }
+.sa3-draw-cursor text { font-size: 10px; fill: #d9480f; pointer-events: none; }

@@ -17,6 +17,8 @@ import {
   addMember3, addNode3, DOFS3, EMPTY3, loadDir3, loadType3, memberLen3, problems3, removeMember3, removeNode3, renameNode3, sec3Props, setSupport3, SUPPORT3, supportKind3, toggleDof3,
 } from "@/lib/sa/edit3d";
 import { Sa3dResults } from "./Sa3dPreview";
+import Sa3dDrawCanvas from "./Sa3dDrawCanvas";
+import { copyFloorUp, levels3 } from "@/lib/sa/draw3d";
 
 const TABS = ["nodes", "members", "supports", "loads", "mloads"] as const;
 type Tab = (typeof TABS)[number];
@@ -129,6 +131,12 @@ export default function Sa3dEditor() {
           </div>
         )}
       </div>
+
+      <details className="panel sa3-draw-panel" open>
+        <summary className="sa-h3">Draw on the 3D view</summary>
+        <Sa3dDrawCanvas model={model} edit={upd} say={setMsg} />
+        <CopyFloor model={model} apply={(m, note) => { upd(() => m); setMsg(note); }} />
+      </details>
 
       <div className="panel sa-3ded-data">
         <div className="sa-tabs" role="tablist">
@@ -292,3 +300,23 @@ function AddMember({ model, add }: { model: Sa3Model; add: (a: string, b: string
     </div>
   );
 }
+
+/** v3.13.0 (SA-25): copy a floor (nodes at one level, the members in it and their loads) up by a storey height, with
+ *  columns joining each copied node to the one below. */
+function CopyFloor({ model, apply }: { model: Sa3Model; apply: (m: Sa3Model, note: string) => void }) {
+  const lv = levels3(model), [y0, setY0] = useState<number | null>(null), [h, setH] = useState(3.5), [cols, setCols] = useState(true);
+  const from = y0 != null && lv.includes(y0) ? y0 : lv[lv.length - 1];
+  if (from == null) return null;
+  return (
+    <div className="sa-3ded-add">
+      <label className="fine">Copy the floor at <select value={from} onChange={(e) => setY0(Number(e.target.value))}>{lv.map((y) => <option key={y} value={y}>Y {(y / 1000).toFixed(3)} m</option>)}</select></label>
+      <label className="fine">up by <N label="Storey height in m" w="4rem" v={h} set={(v) => setH(v)} /> m</label>
+      <label className="fine"><input type="checkbox" checked={cols} onChange={(e) => setCols(e.target.checked)} /> with columns</label>
+      <button type="button" className="chip" disabled={!(h > 0)} onClick={() => {
+        const r = copyFloorUp(model, from, h * 1000, cols);
+        apply(r.m, r.members || r.nodes ? `Copied the floor at Y ${(from / 1000).toFixed(3)} m up to Y ${((from + h * 1000) / 1000).toFixed(3)} m: ${r.nodes} new nodes and ${r.members} new members, with the floor's member loads. Supports and node loads weren't copied.` : "Nothing new to copy: that level is already there.");
+      }}>Copy floor up</button>
+    </div>
+  );
+}
+
