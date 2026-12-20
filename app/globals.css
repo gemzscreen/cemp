@@ -1339,3 +1339,7 @@ html[data-theme="dark"] .dupa tr.grand td { background: transparent; }
 .sa3-grid { margin: .4rem 0; }
 .sa3-grid input:not([type]) { width: 9rem; }
 .sa3-grid .err { margin: .4rem 0; }
+
+/* v3.17.0 (SA-29): modal and seismic in the 3D editor */
+.sa3-seis-panel summary { cursor: pointer; }
+.sa3-seis { margin: .4rem 0; }

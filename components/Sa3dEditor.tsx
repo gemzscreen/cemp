@@ -19,6 +19,7 @@ import {
 } from "@/lib/sa/edit3d";
 import { Sa3dResults } from "./Sa3dPreview";
 import Sa3dDrawCanvas from "./Sa3dDrawCanvas";
+import Sa3dSeismic from "./Sa3dSeismic";
 import { copyFloorUp, levels3 } from "@/lib/sa/draw3d";
 import { redo, remember, undo, type Hist } from "@/lib/sa/edit";
 import { GRID_DEFAULT, gridFrame, gridProblems, gridSummary, parseSpans, type GridSpec } from "@/lib/sa/grid3d";
@@ -314,6 +315,13 @@ export default function Sa3dEditor() {
           <p className="fine">Per metre of member length. Global wy −10 is 10 kN/m downwards. A partial load runs from its start to its end point, measured from end a, and varies straight from its start value to its end value. A point load acts at its distance from end a.</p>
         </>)}
       </div>
+
+      {probs.length === 0 && (
+        <details className="panel sa3-seis-panel">
+          <summary className="sa-h3">Modal analysis and seismic forces (NSCP 2015 Sec. 208)</summary>
+          <Sa3dSeismic model={model} edit={edit} say={setMsg} />
+        </details>
+      )}
 
       {probs.length > 0
         ? <div className="panel"><p className="err">Fix these before the model can be solved:</p><ul className="fine">{probs.map((p) => <li key={p}>{p}</li>)}</ul></div>
