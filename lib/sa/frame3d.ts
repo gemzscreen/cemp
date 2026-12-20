@@ -31,7 +31,8 @@ export type Sa3Member = { id: string; a: string; b: string; E: number; G: number
 export type Sa3Support = { node: string; ux?: Fix; uy?: Fix; uz?: Fix; rx?: Fix; ry?: Fix; rz?: Fix };
 /** `lc` (v3.2.0, SA-17): the load case, default D. analyse3 applies every load at 1.0; lib/sa/design3d.ts factors them. */
 /** v3.17.0 (SA-29): src "eq" marks the seismic forces the seismic panel put in, so it can replace them. */
-export type Sa3Load = { node: string; Fx?: number; Fy?: number; Fz?: number; Mx?: number; My?: number; Mz?: number; lc?: LoadCase; src?: "eq" };
+/** v3.24.0 (SA-35): src "wind" marks the wind panel's forces in the same way. */
+export type Sa3Load = { node: string; Fx?: number; Fy?: number; Fz?: number; Mx?: number; My?: number; Mz?: number; lc?: LoadCase; src?: "eq" | "wind" };
 /** A load on a member in local (x, y, z) or global (X, Y, Z) axes. Default local axes, distributed, uniform over the
  *  whole member: wx, wy, wz per mm of member length. v3.12.0 (SA-24): `from`/`to` (mm from end a) make it partial and
  *  wx2, wy2, wz2 its values at `to` (trapezoidal; missing = the start values). `kind: "point"`: forces Px, Py, Pz (N)
@@ -44,7 +45,9 @@ export type Sa3Model = { nodes: Sa3Node[]; members: Sa3Member[]; supports: Sa3Su
   /** v3.17.0 (SA-29): Ev and ρ for the earthquake combinations (set by the seismic panel). */
   design?: { ev?: number; rho?: number };
   /** v3.18.0 (SA-30): the modal and seismic panel settings, only in saved copies (lib/sa/panels.ts Seis3Ui). */
-  seis?: import("./panels").Seis3Ui };
+  seis?: import("./panels").Seis3Ui;
+  /** v3.24.0 (SA-35): the wind panel's settings, in saved copies only. */
+  wind?: import("./wind3d").Wind3Ui };
 /** A member load in the member's local axes: a point load at `a`, or a linear load from x1 (q1) to x2 (q2); mm, N, N/mm. */
 export type Seg3 = { kind: "point"; a: number; P: number[] } | { kind: "dist"; x1: number; x2: number; q1: number[]; q2: number[] };
 

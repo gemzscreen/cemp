@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IL_DEFAULT, ilOf } from "@/lib/sa/influence";
 import { seis3Default } from "@/lib/sa/panels";
+import { WIND_DEFAULT } from "@/lib/sa/wind3d";
 import SaCalcSheet from "@/components/SaCalcSheet";
 import Sa3dCalcSheet from "@/components/Sa3dCalcSheet";
 import { analyse3, type Sa3Ok } from "@/lib/sa";
@@ -73,7 +74,7 @@ for (const [file, key, combo] of [["3d-steel-lrfd", "steel", "LRFD"], ["3d-frame
   const res = analyse3(c ? factor3(model, c.f) : model) as Sa3Ok;
   // v3.21.0 (SA-32): the RC building prints its RC design and the seismic panel's forces along Z
   const seisUi = file === "3d-rc-seismic" ? { ...seis3Default(true), open: true, dir: "Z" as const } : undefined;
-  const sheet = renderToStaticMarkup(createElement(Sa3dCalcSheet, { name: file, date: "20 December 2026", version: "v3.10.0", model, res, label: c ? c.name : "All loads at 1.0", combos, cases, seisUi, dam: file === "3d-steel-lrfd" }));  // v3.22.0: the steel building prints its DAM steel checks
+  const sheet = renderToStaticMarkup(createElement(Sa3dCalcSheet, { name: file, date: "20 December 2026", version: "v3.10.0", model, res, label: c ? c.name : "All loads at 1.0", combos, cases, seisUi, dam: file === "3d-steel-lrfd", windUi: file === "3d-rc-seismic" ? { open: true, o: { ...WIND_DEFAULT }, dir: "X" as const } : undefined }));  // v3.22.0: the steel building prints its DAM steel checks
   writeFileSync(join(out, `${file}.html`), `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div class="sa3-print">${sheet}</div></body></html>`);
   console.log(`${file}.html`);
 }

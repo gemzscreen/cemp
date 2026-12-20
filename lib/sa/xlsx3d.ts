@@ -12,12 +12,15 @@ import { stations3 } from "./diagram3d";
 import type { MemberDesign3 } from "./design3d";
 import type { RcDesign3 } from "./rc3d";
 import type { seis3Of } from "./seismic3d";
+import type { Wind3 } from "./wind3d";
 export type Sa3BookInput = {
   name: string; date: string; version: string; model: Sa3Model; cases: Set<LoadCase>;
   caseRes: Partial<Record<LoadCase, Sa3Ok>>; combos: Combo[]; comboRes: Record<string, Sa3Ok>;
   shown: { label: string; res: Sa3Ok }; cache?: boolean;
   /** v3.21.0 (SA-32): the steel and RC design over the LRFD combinations, and the seismic panel's result. */
   steel?: MemberDesign3[] | null; rc?: RcDesign3 | null; seis?: ReturnType<typeof seis3Of>;
+  /** v3.24.0 (SA-35): the wind panel's result. */
+  wind?: Wind3 | null;
 };
 
 const NAVY = "FF1E2A3A", BLUE = "FF1F5FBF";
@@ -204,6 +207,17 @@ export async function buildSa3Workbook(d: Sa3BookInput, ExcelJS: typeof ExcelJSN
       for (const q of d.seis.drift) { se.getRow(r).values = [q.h, q.hs, q.ds, q.dm, q.lim, q.ok ? "OK" : "Too much"]; fmt(se, r++, [1, 2, 3, 4, 5], N2); }
     }
     sheets.push(se);
+  }
+  // ---------- Wind (v3.24.0, SA-35): qz is a live formula from V, Kz, Kzt and Kd ----------
+  if (d.wind?.ok) {
+    const w = d.wind, wi = wb.addWorksheet("Wind", page());
+    wi.columns = [{ width: 30 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }];
+    title(wi, `Wind forces on the walls along ${w.dir}, NSCP 2015 Section 207B`, "Directional procedure, rigid building; walls only. Yellow cells are inputs; qz recalculates from them.");
+    const inp: [string, number][] = [["V (km/h, Figure 207A.5-1)", w.o.V], ["Kd (Table 207A.6-1)", w.o.Kd], ["Kzt (207A.8)", w.o.Kzt], ["G (207A.9.1)", w.o.G], ["Leeward Cp (Figure 207B.4-1)", w.cpl], ["qh (kPa)", w.qh], ["B (m)", w.B]];
+    inp.forEach(([k, v], i) => { wi.getRow(4 + i).values = [k, v]; fmt(wi, 4 + i, [2], N3); if (i < 4) wi.getRow(4 + i).getCell(2).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF5D6" } }; });
+    head(wi, 12, ["Level z (m)", "Kz", "qz (kPa)", "Strip from (m)", "Strip to (m)", "Force (kN)"]);
+    w.levels.forEach((l, i) => { const r0 = 13 + i; wi.getRow(r0).values = [l.z, l.Kz, F(`0.613*B${r0}*$B$6*$B$5*($B$4/3.6)^2/1000`, l.qz), l.from, l.to, l.F]; fmt(wi, r0, [1, 4, 5], N2); fmt(wi, r0, [2, 3], N3); fmt(wi, r0, [6], N2); });
+    sheets.push(wi);
   }
   for (const ws of sheets) ws.headerFooter = { oddFooter: `&L${d.name.replace(/&/g, "&&")}&C&A&RPage &P of &N` };
   return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;
