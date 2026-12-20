@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.13.0: Structural Analysis, draw on the 3D view, SA-25 (2026-12-20)
+
+- **Draw on the 3D view** (new panel in the 3D editor, `components/Sa3dDrawCanvas.tsx`): pick a working plane (Floor at level Y, Wall at Z, the X-Y plane, or Wall at X, the Z-Y plane), its coordinate (or a level from the model), and a snap grid of 0.25 to 3 m. The grid is drawn on the plane, and nodes and members on the plane are drawn darker.
+- **Tools**: Node (tap the plane to place a node), Member (tap a node or a grid point for the start, then the end; a grid point with no node gets one; it keeps drawing from the last end, and Esc stops), Move (drag a node along the plane; refused onto another node, or for a node that isn't on the plane) and Delete (tap a node, which also removes its members, support and loads, or tap a member). Turn: dragging the background turns the view with any tool. 3D, Front, Plan and Side views, zoom with the wheel, + and −, and Fit.
+- A tap is put on the plane by intersecting the view's line of sight with it, so it works in any turned view. When the plane is seen edge-on (for example a floor in the Front view), the tap is refused with a note to turn the view.
+- **Copy floor up**: pick a level and a storey height. The level's nodes, the members lying in it with their member loads, and (ticked by default) a column from each new node down to the one below are copied. Columns take the section of an existing vertical member and aren't pinned; copied beams keep their pins. Supports and node loads aren't copied, and nodes already at the new level are reused.
+- The tables still list everything for typing exact values. Undo comes with SA-26.
+- No engine change. Checks: new `scripts/sa-3d-draw-check.ts` (30 checks). They cover a tapped point coming back as itself for every view and plane, and edge-on planes refused; snapping on floors and walls; a portal drawn by slightly-off taps snapping to the exact corners and solving; node reuse; member and node picking; moves; and Copy floor up (4 nodes, 4 beams, 4 columns, loads copied, no duplicates the second time, a two-storey frame carrying 440 kN). All SA checks, print check, check-content, audit and build pass. Rendered with WeasyPrint; tapping and turning not tried in a real browser here.
+
 ## v3.12.0: Structural Analysis, loads, pins and self-weight in 3D, SA-24 (2026-12-20)
 
 - **Point loads on 3D members** anywhere along the member (`at`, from end a), in member or global axes. Fixed-end forces: axial P·b/L and P·a/L; across, P·b²(3a + b)/L³ and P·a²(a + 3b)/L³, end moments P·a·b²/L² and P·a²·b/L².
