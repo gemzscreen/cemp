@@ -91,14 +91,23 @@ export default function Sa3dDrawCanvas({ model, edit, live, say }: { model: Sa3M
     }
   };
 
+  // v3.15.0 (SA-27): two fingers pinch to zoom (about the middle of the view); a pinch never counts as a tap or a turn.
+  const ptrs = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef<{ d0: number; z0: number } | null>(null);
+  const spread = () => { const [a, b] = [...ptrs.current.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const lift = (id: number) => { ptrs.current.delete(id); if (ptrs.current.size < 2) pinch.current = null; };
   const down = (e: React.PointerEvent) => {
     (e.target as Element).setPointerCapture?.(e.pointerId);
+    ptrs.current.set(e.pointerId, local(e));
+    if (ptrs.current.size >= 2) { pinch.current = { d0: Math.max(spread(), 1), z0: zoom }; drag.current = null; setHover(null); return; }
     const p = local(e), n = tool === "move" ? nodeAtScreen(model, s, p.x, p.y) : null;
     if (n) { const q = model.nodes.find((k) => k.id === n)!, i = axisOf(plane.kind); if (Math.abs([q.x, q.y, q.z][i] - plane.at) >= 1) { say(`Node ${n} isn't on the working plane, so it can't move along it. Set the plane through it first.`); drag.current = { sx: p.x, sy: p.y, moved: 0, node: null }; return; } }
     drag.current = { sx: p.x, sy: p.y, moved: 0, node: n };
   };
   const move = (e: React.PointerEvent) => {
     const p = local(e), d = drag.current;
+    if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, p);
+    const pc = pinch.current;
+    if (pc && ptrs.current.size >= 2) { setZoom(Math.max(0.2, Math.min(10, pc.z0 * (spread() / pc.d0)))); return; }
     setHover(tool === "node" || tool === "member" || tool === "move" ? onPlane(p.x, p.y) : null);
     if (!d) return;
     const dx = p.x - d.sx, dy = p.y - d.sy; d.moved += Math.abs(dx) + Math.abs(dy); d.sx = p.x; d.sy = p.y;
@@ -107,6 +116,7 @@ export default function Sa3dDrawCanvas({ model, edit, live, say }: { model: Sa3M
     else setView((v) => turn(v, -dx * 0.5, dy * 0.5));
   };
   const up = (e: React.PointerEvent) => {
+    lift(e.pointerId);
     const d = drag.current; drag.current = null;
     if (!d) return;
     if (d.node && d.moved >= TAP) { const n = model.nodes.find((k) => k.id === d.node); if (n) say(`Moved ${n.id} to X ${m3(n.x)}, Y ${m3(n.y)}, Z ${m3(n.z)} m.`); return; }
@@ -161,10 +171,10 @@ export default function Sa3dDrawCanvas({ model, edit, live, say }: { model: Sa3M
       <div className="sa-ed-bar">
         {VIEWS.map((v) => <button key={v.key} type="button" className="chip" onClick={() => setView(v.v)}>{v.name}</button>)}
         <span className="sa-ed-zoom"><button type="button" className="chip" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.2, z / 1.25))}>−</button><button type="button" className="chip" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(10, z * 1.25))}>+</button><button type="button" className="chip" onClick={() => { setFit(frame(model)); setZoom(1); }}>Fit</button></span>
-        <span className="sa-ed-hint">{tool === "turn" ? "Drag to turn the view." : tool === "node" ? "Tap the plane to place a node." : tool === "member" ? (from ? `From ${from}: tap the other end (Esc stops).` : "Tap a node or a grid point to start a member.") : tool === "move" ? "Drag a node on the plane." : tool === "support" ? "Tap a node to set its support." : tool === "load" ? "Tap a node for a force, or a member for a load along it." : "Tap a node or a member to remove it."} Drag the background to turn.</span>
+        <span className="sa-ed-hint">{tool === "turn" ? "Drag to turn the view." : tool === "node" ? "Tap the plane to place a node." : tool === "member" ? (from ? `From ${from}: tap the other end (Esc stops).` : "Tap a node or a grid point to start a member.") : tool === "move" ? "Drag a node on the plane." : tool === "support" ? "Tap a node to set its support." : tool === "load" ? "Tap a node for a force, or a member for a load along it." : "Tap a node or a member to remove it."} Drag the background to turn; pinch with two fingers to zoom.</span>
       </div>
       <div className={`sa-ed-box sa3-draw-box tool-${tool}`}>
-        <svg ref={svg} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`3D drawing, working plane ${spec.name.toLowerCase()} ${m3(plane.at)} m, tool ${tool}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (drag.current = null)} onPointerLeave={() => setHover(null)}>
+        <svg ref={svg} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`3D drawing, working plane ${spec.name.toLowerCase()} ${m3(plane.at)} m, tool ${tool}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={(e) => { lift(e.pointerId); drag.current = null; }} onPointerLeave={() => setHover(null)}>
           <g className="sa-ed-grid">{grid.map((g, k) => { const a = toScreen(s, g.p), b = toScreen(s, g.q); return <path key={k} className={g.major ? "major" : undefined} d={`M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${b.x.toFixed(1)} ${b.y.toFixed(1)}`} />; })}</g>
           {members.map(({ b, A, B }) => {
             const flat = onPl(model.nodes.find((n) => n.id === b.a)!) && onPl(model.nodes.find((n) => n.id === b.b)!);

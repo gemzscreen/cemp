@@ -4,6 +4,7 @@
 import { SA_CASES } from "./cases";
 import type { SaModel, SaMemberLoad } from "./types";
 import type { DesignOpts, Factors, LoadCase } from "./combos";
+import type { SaPanels } from "./panels";
 import { memberProps, sectionBy } from "./library";
 import type { RcBars } from "./rc";
 import type { ColBars } from "./rccol";
@@ -27,7 +28,9 @@ export type ULoad = { key: string; node: string; Fx: number; Fy: number; Mz: num
 export type UMLoad =
   | { key: string; member: string; kind: "dist"; dir: LoadDir; w1: number; w2: number; from: number; to: number | null; lc?: LoadCase } // kN/m, m (to null = end)
   | { key: string; member: string; kind: "point"; dir: LoadDir; P: number; at: number; lc?: LoadCase };                                 // kN, m
-export type UModel = { nodes: UNode[]; members: UMember[]; supports: USupport[]; loads: ULoad[]; mloads: UMLoad[]; selfWeight?: boolean; design?: DesignOpts };
+export type UModel = { nodes: UNode[]; members: UMember[]; supports: USupport[]; loads: ULoad[]; mloads: UMLoad[]; selfWeight?: boolean; design?: DesignOpts;
+  /** v3.15.0 (SA-27): second-order, modal and seismic panel settings, only in saved copies (lib/sa/panels.ts). */
+  panels?: SaPanels };
 
 export const DEFAULT_SECTION = { E: 200000, A: 5000, I: 100, g: 77 }; // steel, mid-size section (γ kN/m³)
 export const DEFAULT_GAMMA = 77;

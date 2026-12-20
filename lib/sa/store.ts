@@ -4,6 +4,7 @@
 //   cloud calls report "not set up" and the page keeps working with device saves only.
 // - File: .json download/upload, the portable copy.
 import { createClient } from "@/lib/supabase/client";
+import { panelsToSave, parsePanels } from "./panels";
 import type { UModel } from "./ui";
 import { LOAD_CASES, type LoadCase } from "./combos";
 import { BAR_SIZES, N_MAX, STIRRUP_SIZES, type RcBars } from "./rc";
@@ -61,6 +62,8 @@ export function parseModel(x: unknown): UModel | null {
   return {
     ...(m.selfWeight === true ? { selfWeight: true } : {}),
     ...(d && typeof d === "object" ? { design: designOf(d) } : {}),
+    // v3.15.0: panel settings, checked and kept in range
+    ...(m.panels && typeof m.panels === "object" ? (() => { const p = panelsToSave(parsePanels(m.panels)); return p ? { panels: p } : {}; })() : {}),
     nodes: m.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y })),
     members: m.members.map((b) => ({ id: b.id, a: b.a, b: b.b, E: b.E, A: b.A, I: b.I, ra: !!b.ra, rb: !!b.rb,
       ...(num(b.g) && (b.g as number) >= 0 ? { g: b.g } : {}), ...(typeof b.sec === "string" && b.sec.length <= 40 ? { sec: b.sec } : {}),

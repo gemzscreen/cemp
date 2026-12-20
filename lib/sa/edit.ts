@@ -66,6 +66,14 @@ export function zoomAt(c: Cam, k: number, px: number, py: number): Cam {
   return { ppm, cx: px + (c.cx - px) * r, cy: py + (c.cy - py) * r };
 }
 
+/** v3.15.0 (SA-27): two-finger pinch. k = finger spread now / at the start; (mx, my) the model point that was under the
+ *  midpoint of the fingers at the start; (dx, dy) how far that midpoint has moved, in drawing units (y down). The
+ *  result zooms about that point and moves it with the fingers, so it stays under them (zoom limits apart). */
+export function pinchCam(c0: Cam, k: number, mx: number, my: number, dx: number, dy: number): Cam {
+  const z = zoomAt(c0, k, mx, my);
+  return { ...z, cx: z.cx - dx / z.ppm, cy: z.cy + dy / z.ppm };
+}
+
 /** Undo history: past and future snapshots, at most `limit` kept. v3.14.0: generic, so the 3D editor uses it too. */
 export type Hist<T = UModel> = { past: T[]; future: T[] };
 export const HIST_LIMIT = 100;
