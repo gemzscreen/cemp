@@ -189,5 +189,19 @@ export function seis3Of(m: Sa3Model, ui: import("./panels").Seis3Ui) {
   const clean = withoutSeismic3(m), stat = seismic3(clean, ui.o, ui.dir), dyn = ui.proc === "rsa" ? rsa3(clean, ui.o, ui.dir, ui.frac) : null;
   const res = ui.proc === "rsa" ? dyn! : stat;
   const d = res.ok ? drift3(clean, res) : null;
-  return { ui, stat, dyn, res, drift: d && d.ok ? d.rows : null };
+  const orth = res.ok && ui.orth ? orthogonal3(clean, ui, res) : null;
+  return { ui, stat, dyn, res, drift: d && d.ok ? d.rows : null, orth };
+}
+
+/** v3.23.0 (SA-34): orthogonal effects, NSCP 2015 208.7.1 (UBC 97 1633.1): 100 % of the design forces along one
+ *  direction plus 30 % of those along the other, worked out the same way (same procedure and settings), with the
+ *  other direction's forces the same way (sign 1) or reversed (−1). The loads to put in as E are both sets; ρ is the
+ *  larger of the two directions'. Run it from each direction, with both signs, to cover the four cases (the
+ *  combinations already reverse E as a whole). */
+export function orthogonal3(m: Sa3Model, ui: import("./panels").Seis3Ui, main: Pick<Extract<Seis3, { ok: true }>, "loads" | "Ev" | "rho" | "V">) {
+  const other: SeisDir = ui.dir === "X" ? "Z" : "X", sign = ui.orth ?? 1;
+  const o = ui.proc === "rsa" ? rsa3(m, ui.o, other, ui.frac) : seismic3(m, ui.o, other);
+  if (!o.ok) return { ok: false as const, reason: `Along ${other}: ${o.reason}` };
+  const extra = o.loads.map((l) => ({ ...l, ...(l.Fx ? { Fx: 0.3 * sign * l.Fx } : {}), ...(l.Fz ? { Fz: 0.3 * sign * l.Fz } : {}), src: "eq" as const }));
+  return { ok: true as const, other, sign, Vother: o.V, loads: [...main.loads, ...extra], Ev: main.Ev, rho: Math.max(main.rho, o.rho) };
 }

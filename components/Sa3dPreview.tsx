@@ -17,7 +17,7 @@ import Sa3dCalcSheet from "./Sa3dCalcSheet";
 import { analyse3, type Sa3MemberForces } from "@/lib/sa";
 import type { Sa3Model } from "@/lib/sa/frame3d";
 import { CASE_LABEL, comboText, LOAD_CASES } from "@/lib/sa/combos";
-import { accTorsion3, cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3, type Run3 } from "@/lib/sa/design3d";
+import { accTorsionAx3, cases3, combos3, envelope3, factor3, solveCombos3, steelChecks3, type MemberDesign3, type Run3 } from "@/lib/sa/design3d";
 import { SEG3, solveSecond3, type SecondRun3 } from "@/lib/sa/second3";
 import { rcChecks3 } from "@/lib/sa/rc3d";
 import { DAM3_NOTE, steelChecksDam3 } from "@/lib/sa/dam3d";
@@ -39,7 +39,8 @@ export function Sa3dResults({ model, name, seisUi }: { model: Sa3Model; name?: s
   // v3.22.0 (SA-33): steel checks by the Direct Analysis Method, on by default up to 120 members (it runs each
   // combination several times over), and used by the calc sheet and the workbook too
   const [damPick, setDam] = useState<boolean | null>(null), dam = damPick ?? model.members.length <= 120;
-  const ex = useMemo(() => ({ model: tors ? accTorsion3(model, tors) : model }), [model, tors]);
+  // v3.23.0 (SA-34): the ±5 % accidental torsion is amplified by Ax (eq. 208-7) at torsionally irregular levels
+  const ex = useMemo(() => (tors ? accTorsionAx3(model, tors) : { model, levels: [] }), [model, tors]);
   const has = useMemo(() => cases3(ex.model), [ex]), combos = useMemo(() => combos3(ex.model), [ex]);
   const res = useMemo(() => {
     const c = combos.find((x) => x.id === load);
@@ -49,7 +50,8 @@ export function Sa3dResults({ model, name, seisUi }: { model: Sa3Model; name?: s
   useEffect(() => { if (load !== "all" && !has.has(load as never) && !combos.some((c) => c.id === load)) setLoad("all"); }, [has, combos, load]);
   const label = load === "all" ? "All loads at 1.0" : LOAD_CASES.includes(load as never) ? CASE_LABEL[load as keyof typeof CASE_LABEL]
     : (() => { const c = combos.find((x) => x.id === load); return c ? `${c.name}: ${comboText(c, has)}` : load; })();
-  const fullLabel = tors ? `${label}, accidental torsion ${tors > 0 ? "+" : "−"}5 %` : label;
+  const amplified = ex.levels.some((l) => l.Ax > 1);
+  const fullLabel = tors ? `${label}, accidental torsion ${tors > 0 ? "+" : "−"}5 %${amplified ? " × Ax" : ""}` : label;
   useEffect(() => {
     if (!printing) return;
     const done = () => setPrinting(false);
@@ -85,6 +87,13 @@ export function Sa3dResults({ model, name, seisUi }: { model: Sa3Model; name?: s
       {has.has("E") && <label className="fine">Accidental torsion (Sec. 208.5.1.3) <select value={tors} onChange={(e) => setTors(+e.target.value as 0 | 1 | -1)}>
         <option value={0}>None</option><option value={1}>Mass moved +5 %</option><option value={-1}>Mass moved −5 %</option>
       </select></label>}
+      {tors !== 0 && ex.levels.length > 0 && (
+        <div className="tb-table">
+          <table><thead><tr><th>Level (m)</th><th>Force along</th><th>Storey drift at the ends (mm)</th><th>δmax / δavg</th><th>Ax</th></tr></thead>
+            <tbody>{ex.levels.map((l) => <tr key={`${l.y}${l.dir}`}><td>{f(l.y / 1000, 2)}</td><td>{l.dir}</td><td>{f(l.dA, 3)} and {f(l.dB, 3)}</td><td className={l.irregular ? "err" : ""}>{f(l.davg > 0 ? l.dmax / l.davg : 1, 3)}</td><td>{f(l.Ax, 3)}</td></tr>)}</tbody></table>
+          <p className="fine">Torsional irregularity (Table 208-10, type 1): the larger end drift is more than 1.2 times the average of the two ends, from load case E with the 5 % torsion. There the torsion is multiplied by Ax = (δmax / 1.2δavg)², between 1 and 3.0 (eq. 208-7, 208.5.1.4). {amplified ? "Ax is applied above 1 at the levels marked." : "No level is torsionally irregular, so Ax = 1."} Check the equation number and the irregularity table against your code copy.</p>
+        </div>
+      )}
       {res && !res.ok && <p className="err">{res.reason}</p>}
       {res?.ok && (
         <>

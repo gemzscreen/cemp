@@ -240,12 +240,13 @@ export function from2d(m: UModel): { model: Sa3Model; unsupported: string[] } {
  *  dimension B at that level perpendicular to the force, giving a torque Mt = frac·B·F about Y. Mt is added as extra
  *  E forces in the same direction at that level's nodes, in proportion to their distance d from the level's centre
  *  (ΔF = Mt·d/Σd²), so the added forces sum to zero and their moment about the centre is Mt. Sign ±1 picks the side.
- *  The torsional amplification Ax (eq. 208-7) for torsional irregularity is not applied. */
-export function accTorsion3(m: Sa3Model, sign: 1 | -1, frac = 0.05): Sa3Model {
+ *  v3.23.0 (SA-34): `ax` multiplies the torque at a level and direction (key `${level y}|X` or `|Z`), for the
+ *  torsional amplification Ax of eq. 208-7; see accTorsionAx3. */
+export function accTorsion3(m: Sa3Model, sign: 1 | -1, frac = 0.05, ax: Record<string, number> = {}): Sa3Model {
   const byY = new Map<number, Sa3Node[]>();
   for (const n of m.nodes) { const k = Math.round(n.y * 1000) / 1000; byY.set(k, [...(byY.get(k) ?? []), n]); }
   const extra: Sa3Load[] = [];
-  for (const nodes of byY.values()) {
+  for (const [y, nodes] of byY) {
     const ids = new Set(nodes.map((n) => n.id)), el = m.loads.filter((l) => (l.lc ?? "D") === "E" && ids.has(l.node));
     for (const [dir, coord] of [["Fx", "z"], ["Fz", "x"]] as const) {
       const F = el.reduce((a, l) => a + (l[dir] ?? 0), 0);
@@ -253,9 +254,55 @@ export function accTorsion3(m: Sa3Model, sign: 1 | -1, frac = 0.05): Sa3Model {
       const cs = nodes.map((n) => n[coord]), c0 = cs.reduce((a, v) => a + v, 0) / cs.length, B = Math.max(...cs) - Math.min(...cs);
       const s2 = cs.reduce((a, v) => a + (v - c0) ** 2, 0);
       if (!(B > 0) || !(s2 > 0)) continue;
-      const Mt = sign * frac * B * F;
+      const Mt = sign * frac * B * F * (ax[`${y}|${dir === "Fx" ? "X" : "Z"}`] ?? 1);
       nodes.forEach((n, i) => { const d = cs[i] - c0, v = (Mt * d) / s2; if (v) extra.push({ node: n.id, [dir]: v, lc: "E" }); });
     }
   }
   return { ...m, loads: [...m.loads, ...extra] };
+}
+
+// ---------------------------------------------------------------- v3.23.0 (SA-34): torsional amplification
+
+/** Ax from the storey drifts at the two ends, signed along the force: δmax the larger size, δavg the size of their
+ *  average (ends moving opposite ways, as in a mostly twisting storey, give a small average and a large Ax). */
+export function axOf(dA: number, dB: number) {
+  const dmax = Math.max(Math.abs(dA), Math.abs(dB)), davg = Math.abs(dA + dB) / 2;
+  const irregular = dmax > 1.2 * davg && dmax > 1e-9;
+  return { dmax, davg, irregular, Ax: irregular ? (davg > 1e-12 ? Math.min(3, Math.max(1, (dmax / (1.2 * davg)) ** 2)) : 3) : 1 };
+}
+export type AxLevel = { y: number; dir: "X" | "Z"; dA: number; dB: number; dmax: number; davg: number; irregular: boolean; Ax: number };
+/** Accidental torsion with the amplification Ax of NSCP 2015 eq. 208-7 (UBC 97 eq. 30-16), Sec. 208.5.1.4:
+ *  where a level is torsionally irregular (Table 208-10 type 1: the largest storey movement at an end is more than
+ *  1.2 times the average of the two ends), its accidental torque is multiplied by Ax = (δmax / 1.2δavg)², 1 to 3.0.
+ *  The movements are from load case E alone with the ±5 % torsion applied (first pass); δA and δB are the largest
+ *  movements along the force of the nodes at the two ends of the level across the force (least and greatest z for a
+ *  force along X). Storey drifts (the movement relative to the level below) are used, as Table 208-10 asks. */
+export function accTorsionAx3(m: Sa3Model, sign: 1 | -1, frac = 0.05): { model: Sa3Model; levels: AxLevel[] } {
+  const once = accTorsion3(m, sign, frac), r = analyse3(factor3(once, { E: 1 }));
+  if (!r.ok) return { model: once, levels: [] };
+  const byY = new Map<number, Sa3Node[]>();
+  for (const n of m.nodes) { const k = Math.round(n.y * 1000) / 1000; byY.set(k, [...(byY.get(k) ?? []), n]); }
+  const ys = [...byY.keys()].sort((a, b) => a - b), levels: AxLevel[] = [], ax: Record<string, number> = {};
+  const below = (y: number) => { const i = ys.indexOf(y); return i > 0 ? byY.get(ys[i - 1])! : null; };
+  for (const y of ys) {
+    const nodes = byY.get(y)!, ids = new Set(nodes.map((n) => n.id));
+    const el = m.loads.filter((l) => (l.lc ?? "D") === "E" && ids.has(l.node));
+    for (const [dir, comp, across] of [["X", "ux", "z"], ["Z", "uz", "x"]] as const) {
+      if (!el.some((l) => (dir === "X" ? l.Fx : l.Fz))) continue;
+      const cs = nodes.map((n) => n[across]), lo = Math.min(...cs), hi = Math.max(...cs);
+      if (!(hi - lo > 1e-6)) continue;
+      const prev = below(y);
+      // storey drift at a node: its movement minus the movement of the level below at the same end (average there)
+      const end = (c: number) => {
+        const here = nodes.filter((n) => Math.abs(n[across] - c) < 1e-6).map((n) => r.disp[n.id][comp]);
+        const under = prev?.filter((n) => Math.abs(n[across] - c) < 1e-6).map((n) => r.disp[n.id][comp]) ?? [];
+        const u0 = under.length ? under.reduce((a, v) => a + v, 0) / under.length : 0;
+        return here.map((v) => v - u0).reduce((a, v) => (Math.abs(v) > Math.abs(a) ? v : a), 0); // signed, largest size
+      };
+      const dA = end(lo), dB = end(hi), { dmax, davg, irregular, Ax } = axOf(dA, dB);
+      levels.push({ y, dir, dA, dB, dmax, davg, irregular, Ax });
+      if (Ax > 1) ax[`${y}|${dir}`] = Ax;
+    }
+  }
+  return { model: Object.keys(ax).length ? accTorsion3(m, sign, frac, ax) : once, levels };
 }
