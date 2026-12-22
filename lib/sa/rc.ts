@@ -9,6 +9,7 @@
 // Faces: "bottom" is the local −y side, in tension under sagging (positive) moment; for a beam drawn left to right
 // that is the underside. A member drawn right to left has its faces the other way round.
 import { COVER, DAGG, FY, FYT, barArea, beta1, phiFlex } from "@/lib/beam";
+import { flexure as section } from "@/lib/calc/core";
 import type { MemberForces } from "@/lib/sa";
 
 export type RcSection = { key: string; b: number; h: number; fc: number };
@@ -36,11 +37,10 @@ const r = (x: number, p = 2) => (Number.isFinite(x) ? (Math.round(x * 10 ** p) /
 const asMinOf = (s: RcSection, d: number) => Math.max((0.25 * Math.sqrt(s.fc)) / FY, 1.4 / FY) * s.b * d;
 export const dOf = (s: RcSection, db: number, ds: number) => s.h - COVER - ds - db / 2;
 
-/** Flexural strength of one face, singly reinforced (as the Beam Optimizer and STRUCTEST). */
+/** Flexural strength of one face, singly reinforced (as the Beam Optimizer and STRUCTEST). fs < fy when the steel doesn't yield (v3.25.0). */
 export function flexure(s: RcSection, n: number, db: number, ds: number) {
-  const d = dOf(s, db, ds), As = n * barArea(db), a = (As * FY) / (0.85 * s.fc * s.b), c = a / beta1(s.fc);
-  const et = (0.003 * (d - c)) / c, phi = phiFlex(et), Mn = As * FY * (d - a / 2);
-  return { d, As, a, c, et, phi, Mn, phiMn: phi * Mn, asMin: asMinOf(s, d) };
+  const d = dOf(s, db, ds), As = n * barArea(db), { a, c, et, fs, yields, Mn } = section(As, s.b, d, s.fc, FY), phi = phiFlex(et);
+  return { d, As, a, c, et, fs, yields, phi, Mn, phiMn: phi * Mn, asMin: asMinOf(s, d) };
 }
 
 /** Required tension steel for Mu (N·mm) with φ = 0.9 (STRUCTEST's beam design card); null if no real solution. */
@@ -110,8 +110,8 @@ export function checkRc(s: RcSection, x: RcBarsFull, dm: RcDemand): RcCheck {
   const face = (key: "bottom" | "top", n: number, db: number, Mu: number): RcPart => {
     const f = flexure(s, n, db, x.ds), name = key === "bottom" ? "Bottom" : "Top";
     steps.push(`${name}: d = ${s.h} − ${COVER} − ${x.ds} − ${db}/2 = ${r(f.d, 1)} mm; As = ${n} × π·${db}²/4 = ${r(f.As, 1)} mm²`);
-    steps.push(`${name}: a = As fy/(0.85 f'c b) = ${r(f.a)} mm, c = a/β1 = ${r(f.c)} mm, εt = 0.003(d − c)/c = ${r(f.et, 5)} → φ = ${r(f.phi, 3)}`);
-    steps.push(`${name}: φMn = φ As fy (d − a/2) = ${r(f.phiMn / 1e6)} kN·m vs Mu = ${r(Mu / 1e6)} kN·m`);
+    steps.push(`${name}: ${f.yields ? `a = As fy/(0.85 f'c b) = ${r(f.a)} mm, c = a/β1 = ${r(f.c)} mm` : `the steel doesn't yield, so from strain compatibility c = ${r(f.c)} mm, a = β1c = ${r(f.a)} mm, fs = 600(d − c)/c = ${r(f.fs, 1)} MPa`}, εt = 0.003(d − c)/c = ${r(f.et, 5)} → φ = ${r(f.phi, 3)}`);
+    steps.push(`${name}: φMn = φ As ${f.yields ? "fy" : "fs"} (d − a/2) = ${r(f.phiMn / 1e6)} kN·m vs Mu = ${r(Mu / 1e6)} kN·m`);
     let ratio = Mu / f.phiMn;
     if (Mu > 0) {
       steps.push(`${name}: As,min = max(0.25√f'c/fy, 1.4/fy) b d = ${r(f.asMin, 1)} mm² (provided ${r(f.As, 1)}); εt ≥ 0.004 (409.3.3)`);

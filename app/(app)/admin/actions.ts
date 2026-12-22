@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { BATCHES } from "@/content";
+import { BATCHES, isCodeOnly } from "@/content";
 import { DOCS, STD_KEYS, type BatchEntry } from "@/content/types";
 import { CALCS, defaults } from "@/lib/calc";
 import { newApiKey, sha256 } from "@/lib/api";
@@ -162,6 +162,26 @@ export async function syncBatch(formData: FormData) {
 
   revalidatePath("/", "layout");
   redirect("/admin?ok=" + encodeURIComponent(`${version}: ${log.join(" · ")}`));
+}
+
+/** v3.25.0: record every waiting release that has no content to load (code-only versions), in one step and in order.
+ *  Batches with entries, clauses, documents or standards still go through syncBatch, one by one. */
+export async function recordCodeOnlyReleases() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: me } = await supabase.from("profiles").select("role").eq("id", user?.id ?? "").maybeSingle();
+  if (me?.role !== "admin") redirect("/admin?err=" + encodeURIComponent("Admin only"));
+  const { data: rel, error: re } = await supabase.from("releases").select("version,released_at");
+  if (re) redirect("/admin?err=" + encodeURIComponent(re.message));
+  const done = new Set((rel ?? []).filter((r) => r.released_at).map((r) => r.version));
+  const rows = BATCHES.filter((b) => isCodeOnly(b) && !done.has(b.version))
+    .map((b) => ({ version: b.version, batch_name: b.batch_name, notes_md: b.notes.map((x) => `- ${x}`).join("\n"), released_at: new Date().toISOString() }));
+  if (rows.length) {
+    const { error } = await supabase.from("releases").upsert(rows, { onConflict: "version" });
+    if (error) redirect("/admin?err=" + encodeURIComponent(error.message));
+  }
+  revalidatePath("/", "layout");
+  redirect("/admin?ok=" + encodeURIComponent(`${rows.length} release(s) without content recorded`));
 }
 
 /* ---------- v0.8.0: integration API keys ---------- */

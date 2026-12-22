@@ -175,3 +175,9 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - DUPA view `components/DupaTable.tsx`; Excel DUPA sheet in `lib/quote-xlsx.ts` (Cost build-up columns J equip, K tools, L direct, M before VAT, N VAT, O amount).
 - Ceilings `MARKUP_CEILINGS` / `ceilingCheck` in `lib/costing.ts` are indicative (DPWH DO 29 s.2011): warn only, keep the verify note. Search for the current DPWH order before changing them.
 - Any change to `lib/costing.ts` or the workbook: `npx tsx scripts/costing-check.ts && python3 scripts/costing-check.py` must print ALL PASS.
+
+## Audit fixes (v3.25.0)
+- Run calculators through `runCalc(calc, vals)` (`lib/calc/core.ts`), never `calc.compute` directly, wherever a person or the API supplies the inputs. No calculator accepts negatives; a field that needs them must first change `runCalc`. Any change to it or to `flexure`: `npx tsx scripts/calc-guard-check.ts` must print ALL PASS.
+- Night mode tints: write `background: var(--tint, #light)` (`--tint-gold`, `--tint-red`, `--tint-green`) and `color: var(--t-grey, #light)` (`--t-blue`, `--t-red`, `--t-gold`, `--t-green`). They are set only in the dark block, and reset to `initial` in paper islands and print.
+- Dates on server pages: `day()` / `dayTime()` from `lib/when.ts` (UTC+8), never a bare `toLocaleString()`.
+- `isCodeOnly(batch)` (`content/index.ts`): Admin records those releases in one step.

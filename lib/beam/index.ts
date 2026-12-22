@@ -15,6 +15,8 @@
 //   stirrup = perimeter at the bar centreline + two 135° hook extensions max(6ds, 75); first stirrup 50 mm in.
 //   Formwork = soffit + both sides over L. Prices are indicative installed rates: see PRICE_NOTE.
 
+import { flexure } from "@/lib/calc/core";
+
 export type Support = "simple" | "cantilever";
 export type BeamLevel = {
   id: number; name: string; blurb: string; support: Support;
@@ -127,8 +129,8 @@ export function evaluate(lv: BeamLevel, x: Design): Result {
   });
 
   // 2. Flexure (422.2, 421.2.2, 409.3.3, 409.6.1)
-  const a = (As * FY) / (0.85 * fc * b), c = a / beta1(fc), et = (0.003 * (d - c)) / c, phi = phiFlex(et);
-  const phiMn = (phi * As * FY * (d - a / 2)) / 1e6;
+  const { a, c, et, fs: fst, yields, Mn } = flexure(As, b, d, fc, FY), phi = phiFlex(et); // steel stress below fy when it doesn't yield (v3.25.0)
+  const phiMn = (phi * Mn) / 1e6;
   const asMin = Math.max((0.25 * sf) / FY, 1.4 / FY) * b * d;
   const flexOk = phiMn >= Mu && et >= 0.004 && As >= asMin;
   checks.push({
@@ -138,9 +140,9 @@ export function evaluate(lv: BeamLevel, x: Design): Result {
     steps: [
       ...loadSteps,
       `d = h − cover − ds − db/2 = ${h} − ${COVER} − ${ds} − ${db / 2} = ${r(d, 1)} mm; As = ${n} × π·${db}²/4 = ${r(As, 1)} mm²`,
-      `a = As·fy/(0.85 f'c b) = ${r(As, 1)} × ${FY}/(0.85 × ${fc} × ${b}) = ${r(a, 2)} mm; c = a/β1 = ${r(c, 2)} mm`,
+      yields ? `a = As·fy/(0.85 f'c b) = ${r(As, 1)} × ${FY}/(0.85 × ${fc} × ${b}) = ${r(a, 2)} mm; c = a/β1 = ${r(c, 2)} mm` : `The steel doesn't yield, so from strain compatibility c = ${r(c, 2)} mm; a = β1·c = ${r(a, 2)} mm; fs = 600(d − c)/c = ${r(fst, 1)} MPa`,
       `εt = 0.003 (d − c)/c = ${r(et, 5)} → φ = ${r(phi, 3)} (beam needs εt ≥ 0.004)`,
-      `φMn = φ·As·fy (d − a/2) = ${r(phi, 3)} × ${r(As, 1)} × ${FY} × (${r(d, 1)} − ${r(a / 2, 2)}) = ${r(phiMn, 2)} kN·m`,
+      `φMn = φ·As·${yields ? "fy" : "fs"} (d − a/2) = ${r(phi, 3)} × ${r(As, 1)} × ${yields ? FY : r(fst, 1)} × (${r(d, 1)} − ${r(a / 2, 2)}) = ${r(phiMn, 2)} kN·m`,
       `As,min = max(0.25√f'c/fy, 1.4/fy)·b·d = ${r(asMin, 1)} mm²`,
     ],
   });

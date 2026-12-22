@@ -3,6 +3,7 @@ import { getMe } from "@/lib/auth";
 import { CALCS } from "@/lib/calc";
 import { ESTIMATOR_META } from "@/lib/calc/estimate";
 import EstimateIcon from "@/components/EstimateIcon";
+import { day } from "@/lib/when";
 
 export const metadata = { title: "Estimate" };
 
@@ -41,7 +42,7 @@ export default async function EstimateHome() {
           {projects?.length ? (
             <ul>{projects.map((p) => (
               <li key={p.id}><Link href={`/estimate/projects/${p.id}`}><strong>{p.name}</strong></Link>
-                <small>{[p.client, `${(p.items as unknown[]).length} item(s)`, new Date(p.updated_at).toLocaleDateString()].filter(Boolean).join(" · ")}</small></li>
+                <small>{[p.client, `${(p.items as unknown[]).length} item(s)`, day(p.updated_at)].filter(Boolean).join(" · ")}</small></li>
             ))}</ul>
           ) : <p className="fine">No estimates yet. Open a calculator and use “Add to BOM”, or create a project first.</p>}
           <Link href="/estimate/projects" className="fine">All estimates & new project →</Link>

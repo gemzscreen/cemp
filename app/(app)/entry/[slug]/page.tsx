@@ -11,6 +11,7 @@ import StandardsCompare, { type StdRow } from "@/components/StandardsCompare";
 import type { Section } from "@/content/types";
 import { reviewAndPublish, sendBackToDraft, archiveEntry, restoreEntry, deleteEntry } from "./actions";
 import { toggleBookmark, addNote, deleteNote } from "./saved-actions";
+import { day } from "@/lib/when";
 
 
 export default async function EntryPage({
@@ -103,7 +104,7 @@ export default async function EntryPage({
             {(notes ?? []).map((nt) => (
               <li key={nt.id}>
                 <span style={{ whiteSpace: "pre-wrap" }}><MathText text={nt.body} /></span>{" "}
-                <span className="fine">· {new Date(nt.updated_at).toLocaleDateString()}</span>
+                <span className="fine">· {day(nt.updated_at)}</span>
                 <form action={deleteNote} style={{ display: "inline" }}>
                   <input type="hidden" name="id" value={nt.id} /><input type="hidden" name="slug" value={entry.slug} />
                   <button className="linkbtn" title="Delete note">delete</button>
@@ -158,8 +159,8 @@ export default async function EntryPage({
       <div className="stamp">
         <span>rev {rev?.rev_no ?? "–"}</span>
         <span>code edition: {rev?.code_edition ?? "–"}</span>
-        <span>{rev?.reviewed_at ? `reviewed ${new Date(rev.reviewed_at).toLocaleDateString()}` : "not yet reviewed"}</span>
-        <span>updated {new Date(entry.updated_at).toLocaleDateString()}</span>
+        <span>{rev?.reviewed_at ? `reviewed ${day(rev.reviewed_at)}` : "not yet reviewed"}</span>
+        <span>updated {day(entry.updated_at)}</span>
       </div>
     </article>
   );

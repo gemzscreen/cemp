@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getMe } from "@/lib/auth";
 import SubmitButton from "@/components/SubmitButton";
 import { createProject } from "../actions";
+import { day } from "@/lib/when";
 
 export const metadata = { title: "My estimates" };
 
@@ -25,7 +26,7 @@ export default async function Projects({ searchParams }: { searchParams: Promise
       {projects?.length ? (
         <div className="list">{projects.map((p) => (
           <Link key={p.id} href={`/estimate/projects/${p.id}`} className="row">
-            <div><div className="t">{p.name}</div><div className="s">{[p.client, p.location, `${(p.items as unknown[]).length} item(s)`, `updated ${new Date(p.updated_at).toLocaleDateString()}`].filter(Boolean).join(" · ")}</div></div>
+            <div><div className="t">{p.name}</div><div className="s">{[p.client, p.location, `${(p.items as unknown[]).length} item(s)`, `updated ${day(p.updated_at)}`].filter(Boolean).join(" · ")}</div></div>
             <span className="badge b-published">BOM</span>
           </Link>))}
         </div>

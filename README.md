@@ -124,6 +124,7 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v3.22.0 | Structural Analysis: Direct Analysis Method in 3D (SA-33): second-order steel checks with notional loads in X and Z, 0.8τbEI, K = 1 🔄 |
 | v3.23.0 | Structural Analysis: torsional amplification and orthogonal effects in 3D (SA-34): Ax (eq. 208-7) on the accidental torsion, 100 % + 30 % seismic forces (208.7.1) 🔄 |
 | v3.24.0 | Structural Analysis: wind loads in 3D (SA-35): NSCP 207B directional procedure for the walls, forces as load case W, on the calc sheet and in Excel 🔄 |
+| v3.25.0 | Audit fixes: Night mode, over-reinforced beam capacity, blank inputs, UTC+8 dates, one-step release sync 🔄 |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |

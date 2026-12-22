@@ -2,7 +2,7 @@
 import { Fragment, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import Sketch from "@/components/Sketch";
-import { CALCS, defaults, type Inputs } from "@/lib/calc";
+import { runCalc, CALCS, defaults, type Inputs } from "@/lib/calc";
 import type { Field, Preset } from "@/lib/calc/core";
 import { toCsv } from "@/lib/export";
 import { useRouter } from "next/navigation";
@@ -35,14 +35,10 @@ export default function EstimatorView({ meta, projects, edit = null }: { meta: M
   const [res, setRes] = useState<AddResult | null>(null);
   const [pending, start] = useTransition();
 
-  const out = useMemo(() => {
-    const bad = calc.fields.some((f) => f.type === "number" && !Number.isFinite(Number(vals[f.key])));
-    if (bad) return null;
-    try { return calc.compute(vals); } catch { return null; }
-  }, [calc, vals]);
+  const { out, problem } = useMemo(() => runCalc(calc, vals), [calc, vals]);
   const unit = useMemo(() => {
     if (!("count" in vals) || Number(vals.count) === 1) return null;
-    try { return calc.compute({ ...vals, count: 1 }).materials ?? null; } catch { return null; }
+    return runCalc(calc, { ...vals, count: 1 }).out?.materials ?? null;
   }, [calc, vals]);
   const snap = (unit ?? out?.materials ?? []).slice(0, 6);
   // headline results that are not materials (capacity, net area, board feet, steel weight…)
@@ -138,7 +134,7 @@ export default function EstimatorView({ meta, projects, edit = null }: { meta: M
                 <ol className="steps">{out.steps.map((s, k) => <li key={k}><code>{s}</code></li>)}</ol>
               </details>
             </>
-          ) : <div className="msg err">Enter valid numbers in all fields.</div>}
+          ) : <div className="msg err">{problem}</div>}
         </div>
 
         <div className="est-right">

@@ -2,9 +2,10 @@ import Link from "next/link";
 import SubmitButton from "@/components/SubmitButton";
 import { redirect } from "next/navigation";
 import { getMe } from "@/lib/auth";
-import { BATCHES } from "@/content";
-import { syncBatch, setApiClientActive } from "./actions";
+import { BATCHES, isCodeOnly } from "@/content";
+import { syncBatch, recordCodeOnlyReleases, setApiClientActive } from "./actions";
 import ApiKeyForm from "@/components/ApiKeyForm";
+import { day, dayTime } from "@/lib/when";
 
 export const metadata = { title: "Admin" };
 export const maxDuration = 60; // sync runs as a server action of this page
@@ -22,6 +23,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   ]);
   const synced = new Set((releases ?? []).filter((r) => r.released_at).map((r) => r.version));
 
+  const waiting = BATCHES.filter((b) => isCodeOnly(b) && !synced.has(b.version)).length;
+
   return (
     <>
       <h1>Admin</h1>
@@ -31,6 +34,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <section className="panel" style={{ marginBottom: "1.25rem" }}>
         <h2>Content batches</h2>
+        {waiting > 0 && (
+          <form action={recordCodeOnlyReleases} style={{ marginBottom: ".8rem" }}>
+            <SubmitButton style={{ width: "auto", marginTop: 0 }} pending="Recording…">Record all {waiting} releases without content</SubmitButton>
+            <span className="fine" style={{ marginLeft: ".6rem" }}>App-only versions: nothing to review, they just show on What&apos;s new and Releases.</span>
+          </form>
+        )}
         <div className="list">
           {BATCHES.map((b) => (
             <div key={b.version} className="row">
@@ -56,7 +65,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <div key={c.id} className="row">
                 <div>
                   <div className="t">{c.name} <code className="muted">{c.key_prefix}…</code></div>
-                  <div className="s">scopes: {c.scopes.join(", ")} · created {new Date(c.created_at).toLocaleDateString()} · last used {c.last_used_at ? new Date(c.last_used_at).toLocaleString() : "never"}</div>
+                  <div className="s">scopes: {c.scopes.join(", ")} · created {day(c.created_at)} · last used {c.last_used_at ? dayTime(c.last_used_at) : "never"}</div>
                 </div>
                 <form action={setApiClientActive}>
                   <input type="hidden" name="id" value={c.id} /><input type="hidden" name="active" value={c.active ? "0" : "1"} />

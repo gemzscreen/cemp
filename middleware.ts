@@ -53,8 +53,9 @@ export async function middleware(request: NextRequest) {
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    url.searchParams.set("next", path);
+    const next = path + request.nextUrl.search; // keep ?l=3, ?q=beam and the like through sign-in
+    url.pathname = "/login"; url.search = "";
+    url.searchParams.set("next", next);
     return NextResponse.redirect(url);
   }
   if (user && path === "/login") {
