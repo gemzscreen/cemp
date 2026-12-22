@@ -8,7 +8,16 @@ All notable changes to CEMP Web App. Versions follow SemVer: each content batch 
 - **darkwizscroll**: 67 new cards and five new topics (Soils & Earthworks, Water & Drainage, Roads, Running the Site, Building Code), three deep dives (reading a soil report, getting paid, the rainy season) and three drawings (wall pressure, tank head, pavement layers). Roadmap notes updated; procurement now points to RA 12009.
 - **darkwizscroll on phones**: a card taller than the screen lost its title and could not be scrolled back up to it. It now starts at the top (about 100 cards on a 375 × 667 screen).
 - Hand-worked numbers are recomputed by `scripts/learn-check-3-30.py`. Contract terms, Building Code, accessibility and road values carry a "verify" badge or edition note.
-- No migration. v3.29.0 is kept for the dashboard redesign.
+- No migration.
+
+## v3.29.0: new dashboard and sidebar (2026-12-22)
+
+- **Dashboard** (`app/(app)/page.tsx`): key figures (estimated value, quoted value, materials priced, structural models), the latest project with its total, cost build-up bar, items and next step, a project register with statuses, Needs attention, saved structural models and Learn. New accounts see three set-up steps.
+- **Figures** come from `lib/dashboard.ts`, which calls `buildQuote`, so they match the project page and the quotation. Pesos and Brunei dollars are never added together. "Changed since quote" compares today's total with the last issued revision.
+- **Sidebar** (`components/SideNav.tsx`) from 861 px: Work, Reference, Learn, Review and More, with labels from 1,200 px and icons only below that, on Structural Analysis, or when folded (kept on the device). Phones keep the five tabs.
+- **Search**: `/` puts the cursor in the top-bar search (`components/SearchBox.tsx`).
+- **Typeface**: IBM Plex Sans through `next/font` (served from CEMP, works offline, carries ₱). Quotations and printed calculation sheets keep their old typeface so their page breaks don't move.
+- No migration.
 
 ## v3.28.0: Pipe Puzzle water supply (2026-12-22)
 
