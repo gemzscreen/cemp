@@ -2,6 +2,14 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.30.0: soils, water, steel and site money (2026-12-22)
+
+- **Learn** (content batch, status review): eight lessons (isolated footing, retaining wall, column buckling, water pressure, cutting bars, formwork pressure, progress billing, earthwork volumes), three pages with eleven worked problems (hydraulics, soil mechanics, steel), four flashcard decks (63 cards: Building Code and accessibility, contracts and billing, math and mechanics, roads and pavements).
+- **darkwizscroll**: 67 new cards and five new topics (Soils & Earthworks, Water & Drainage, Roads, Running the Site, Building Code), three deep dives (reading a soil report, getting paid, the rainy season) and three drawings (wall pressure, tank head, pavement layers). Roadmap notes updated; procurement now points to RA 12009.
+- **darkwizscroll on phones**: a card taller than the screen lost its title and could not be scrolled back up to it. It now starts at the top (about 100 cards on a 375 × 667 screen).
+- Hand-worked numbers are recomputed by `scripts/learn-check-3-30.py`. Contract terms, Building Code, accessibility and road values carry a "verify" badge or edition note.
+- No migration.
+
 ## v3.29.0: new dashboard and sidebar (2026-12-22)
 
 - **Dashboard** (`app/(app)/page.tsx`): key figures (estimated value, quoted value, materials priced, structural models), the latest project with its total, cost build-up bar, items and next step, a project register with statuses, Needs attention, saved structural models and Learn. New accounts see three set-up steps.
