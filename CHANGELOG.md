@@ -10,6 +10,13 @@ All notable changes to CEMP Web App. Versions follow SemVer: each content batch 
 - Both are in `lib/calc/plumbing.ts` and read the Pipe Puzzle tables (`lib/pipe`, `lib/pipe/supply`), registered in CALCS, with sketches, icons and plumber + helper labour presets (3 fixture drains or 4 water outlets a day: verify).
 - Checked by `npx tsx scripts/plumbing-dump.ts | python3 scripts/plumbing-check.py` (tables typed again in inches, psi and feet; 8,000 random houses, every size, check, pipe count and main fittings; 0 mismatches).
 - Prices are not built in: price the material keys in My rates or on the project. Check them against a current canvass.
+
+## v3.30.0: soils, water, steel and site money (2026-12-22)
+
+- **Learn** (content batch, status review): eight lessons (isolated footing, retaining wall, column buckling, water pressure, cutting bars, formwork pressure, progress billing, earthwork volumes), three pages with eleven worked problems (hydraulics, soil mechanics, steel), four flashcard decks (63 cards: Building Code and accessibility, contracts and billing, math and mechanics, roads and pavements).
+- **darkwizscroll**: 67 new cards and five new topics (Soils & Earthworks, Water & Drainage, Roads, Running the Site, Building Code), three deep dives (reading a soil report, getting paid, the rainy season) and three drawings (wall pressure, tank head, pavement layers). Roadmap notes updated; procurement now points to RA 12009.
+- **darkwizscroll on phones**: a card taller than the screen lost its title and could not be scrolled back up to it. It now starts at the top (about 100 cards on a 375 × 667 screen).
+- Hand-worked numbers are recomputed by `scripts/learn-check-3-30.py`. Contract terms, Building Code, accessibility and road values carry a "verify" badge or edition note.
 - No migration.
 
 ## v3.29.0: new dashboard and sidebar (2026-12-22)

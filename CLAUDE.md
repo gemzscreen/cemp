@@ -181,7 +181,7 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - Engine `lib/splice` (pure): `evaluate`, `optimum` (fewest laps, shortest lap, widest hoops), `useAt` (moment coefficients 406.5, share of the bar used). Lap length comes from `CALCS["dev-length-tension"]`, never hard-code it. The 50% rule is good practice and is labelled so. Levels in `lib/splice/levels.ts`.
 - Any change to the engine, a level or the development length calculator: `npx tsx scripts/splice-dump.ts | python3 scripts/splice-check.py` must print ALL PASS; screenshot every level (desktop and 375 px).
 - UI `components/SpliceZone.tsx` on `/games/splice?l=N`; runs via `recordRun(run, "splice")`, cost = ₱.
-- New worked problems: `calcProblem` (from the calculators) or `handProblem` (by hand) in `content/problem.ts`. Every hand-worked number goes into `scripts/learn-check.py`, which must print ALL PASS.
+- New worked problems: `calcProblem` (from the calculators) or `handProblem` (by hand) in `content/problem.ts`. Every hand-worked number goes into `scripts/learn-check.py` (v3.27.0) or `scripts/learn-check-3-30.py` (v3.30.0 and its scroll cards); both must print ALL PASS.
 
 ## Plumbing estimators (v3.31.0)
 - `lib/calc/plumbing.ts`: `est-sanitary` (DFU → branch, stack, building drain; uPVC BOM) and `est-water-line` (WSFU, pressure, run → supply, main, fixture branches; PPR BOM). They import the Pipe Puzzle tables; never copy the tables. Upper-floor counts are the total of all upper floors on one stack (conservative: one branch per floor sized for all of them). Vents are not sized.
