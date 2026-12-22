@@ -6,6 +6,7 @@ import { moduleByKind } from "@/lib/modules";
 import Diagram from "@/components/Diagram";
 import ToolRunner from "@/components/ToolRunner";
 import Sections from "@/components/Sections";
+import { OpenedMark } from "@/components/LearnProgress";
 import MathText from "@/components/MathText";
 import StandardsCompare, { type StdRow } from "@/components/StandardsCompare";
 import type { Section } from "@/content/types";
@@ -51,6 +52,7 @@ export default async function EntryPage({
 
   return (
     <article>
+      <OpenedMark slug={entry.slug} title={entry.title} module={entry.module} />
       <p className="sub" style={{ marginBottom: ".5rem" }}>
         <Link href={`/${mod?.slug}`}>{mod?.name}</Link>{spec?.name ? ` · ${spec.name}` : ""}
       </p>

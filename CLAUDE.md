@@ -70,7 +70,7 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - User text with TeX: render through `MathText` (server component, KaTeX). Long text: `ReadMore` (accepts children).
 
 ## Dashboard, Projects, Scroll (v2.1.0)
-- Dashboard grid = MODULES tiles + `.tile.dark` cards (Games, Projects) + `.tile.scroll` (darkwizscroll theme). Library menu lists the same three. Header icons: `components/NavIcon.tsx` (no unicode glyphs in the nav).
+- `.tile.dark` and `.tile.scroll` tiles are on `/library`. Header icons: `components/NavIcon.tsx` (no unicode glyphs in the nav).
 - Games: registry `lib/games.ts` (add a row + route per new game); hub `/games` shows dark `.game-card`s then the Truss level list.
 - Projects: items are revised via `/estimate/<calc>?p=<project>&i=<item>` → `updateItem` (server recompute, same id/position). BOM is grouped by item (`groupByItem` + `components/BomTable.tsx`); prices stay one per material key (`price:<key>`), shared by every item.
 - darkwizscroll: source `content/scroll/darkwizscroll.html` (edit this, never `lib/scroll/html.ts`, which `npm run build-scroll`/prebuild generates). Served at `/scroll` behind login. Its `window.claude.use` shim talks to `/api/scroll` → table `scroll_docs` (collection cards|votes|ideas, one doc per user) + `scroll_names()`. The old claude.ai artifact (slug 72825dbc-…) is now legacy.
@@ -103,7 +103,7 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 
 ## Theme, badges, rate sets (v2.8.0)
 - Night mode: `html[data-theme]` set before paint (script in `app/layout.tsx`), switch `components/ThemeSwitch.tsx`. Use `var(--card)` for white surfaces, `var(--bar)` for dark bars/buttons, `var(--on-gold)` for text on gold (never `var(--navy)`: it turns light in Night mode), `var(--edge)` for outlines and offset shadows; never hard-code `#fff` backgrounds. Drawings stay light via the paper-island rule (`.bo-elev, .tb-canvas, .cpm-canvas, .diagram, .sketch, .quote-doc …`): add new drawing containers there.
-- Dashboard badges are computed in `app/(app)/page.tsx` (review queue, games < 3★, projects without an issued quote, new scroll cards, unsynced batches).
+- The dashboard header counts entries to review and releases to sync (`app/(app)/page.tsx`).
 - Labour rate sets: `normalizeRates().sets` (`RateSet`: id, name, currency PHP|BND, vat, labour). Projects store `costing.rateSet`; always resolve with `rateSetOf()` and apply `withRateSet()` before `computeCost` (no-VAT sets zero the VAT). Money via `money(x, cur)` / `amountWords(x, cur)`; quote snapshots carry `cur`.
 
 ## Releases (v2.9+)
@@ -187,9 +187,16 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - `lib/calc/plumbing.ts`: `est-sanitary` (DFU → branch, stack, building drain; uPVC BOM) and `est-water-line` (WSFU, pressure, run → supply, main, fixture branches; PPR BOM). They import the Pipe Puzzle tables; never copy the tables. Upper-floor counts are the total of all upper floors on one stack (conservative: one branch per floor sized for all of them). Vents are not sized.
 - Any change to it or to the Pipe Puzzle tables: `npx tsx scripts/plumbing-dump.ts | python3 scripts/plumbing-check.py` must print ALL PASS (the Python tables are typed separately: change both).
 
-## Dashboard and sidebar (v3.29.0)
-- Money on the dashboard comes only from `summarise()` in `lib/dashboard.ts` (→ `buildQuote`). Never add currencies together; use `byCurrency()`.
-- Dashboard classes start with `ds-`, sidebar classes with `sd-`. Cost colours `--c-mat … --c-vat` are a checked colour-blind-safe set, light and Night: keep their order and don't use them for other meanings.
+## Learning dashboard and subjects (v3.32.0)
+- CEMP leads with learning. The dashboard (`app/(app)/page.tsx`, classes `lh-`) shows lessons, darkwizscroll, a daily question, subjects and games. Don't put project or costing figures back on it.
+- Subjects = `SUBJECTS` in `lib/subjects.ts` (taxonomy leaves + single slugs). A new entry with a normal category appears by itself; an entry filed under `learn-cele` or one that belongs to a second subject needs its slug added there. Every Learn entry must be in at least one subject.
+- Learn slugs decide the type: `problems-` = worked problems, `flashcards-` = deck, anything else = lesson (`learnKind`).
+- Opened lessons live in localStorage `cemp.learn` (`components/LearnProgress.tsx`), per device. `ScrollStreak` reads the feed's own `darkwizscroll.v2`: if that format changes, change both.
+- Stars per game: `gameStars()` in `lib/game-stars.ts` (add new games there). `/scroll?topic=<cat id>` opens the feed on one topic.
+
+## Projects overview and sidebar (v3.29.0, moved in v3.32.0)
+- The project figures sit on `/estimate/projects` (`components/ProjectsOverview.tsx`). Money there comes only from `summarise()` in `lib/dashboard.ts` (→ `buildQuote`). Never add currencies together; use `byCurrency()`.
+- Overview classes start with `ds-`, sidebar classes with `sd-`. Cost colours `--c-mat … --c-vat` are a checked colour-blind-safe set, light and Night: keep their order and don't use them for other meanings.
 - Sidebar rows = `GROUPS` in `components/SideNav.tsx`; it is icons only by default and opens from 1,200 px (CSS), so every row needs an icon in `NavIcon`.
 - Typeface = `--font-ui` (IBM Plex Sans, `app/layout.tsx`). `.quote-doc` and printed sheets keep the system typeface.
 

@@ -131,6 +131,7 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v3.29.0 | New dashboard (project costing, statuses, key figures) and grouped sidebar 🔄 |
 | v3.30.0 | 8 lessons, 11 worked problems, 4 flashcard decks; darkwizscroll: 5 new topics, 67 cards, 3 deep dives 🔄 |
 | v3.31.0 | Plumbing sizing estimators: sanitary drainage (DFU) and cold-water supply (WSFU), with a uPVC / PPR bill of materials 🔄 |
+| v3.32.0 | Learning dashboard: lessons, darkwizscroll, question of the day, nine subject pages, games; learning-first menu 🔄 |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |

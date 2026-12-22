@@ -2,6 +2,16 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.32.0: learning dashboard (2026-12-22)
+
+- **Dashboard** rebuilt around learning: large tiles for Lessons (counts, and the lesson opened last) and darkwizscroll (streak, learned today), a question of the day from the flashcard decks, nine subjects, all seven games with stars, newest lessons and look-up links.
+- **Subject pages** (`/subjects/<slug>`): civil engineering, construction, quantity surveying, structural engineering, project management, arithmetic and calculations, plumbing, soil works, water works and hydraulics. Each lists its lessons, worked problems, flashcards, site practice, calculators and games. Defined in `lib/subjects.ts`.
+- Opened lessons are remembered on the device (localStorage `cemp.learn`), not on the account.
+- darkwizscroll opens on one topic with `/scroll?topic=<id>`; the subject pages use it.
+- Menu order: Learn, Reference, Estimating. Phone tabs: Home, Lessons, Games, Library, More. Structural Analysis and Estimate are tiles in the Library.
+- The project figures, cost build-up and statuses from the v3.29.0 dashboard moved to the Projects page. No feature or saved project was removed.
+- No migration.
+
 ## v3.31.0: plumbing sizing estimators (2026-12-22)
 
 - **Sanitary drainage sizing** (`/estimate/est-sanitary`): fixture counts for the ground floor and the upper floors (one stack), floors, storey height, trap arm, branch and building drain lengths, slope. Gives the drainage fixture units (UPC Table 702.1, private), the smallest ground and upper branch (Table 703.2 horizontal, never smaller than the largest trap; no WC on 50 mm, at most 3 on 75 mm), the soil stack (vertical column, at most 4 WC on 75 mm, never smaller than its branch), the building drain (2 %, or 1 % at 0.8 of the capacity for 100 mm and up; never smaller than anything above it) and its fall. Trap arm length checked against Table 1002.2 (water closet 1.83 m). Vents are not sized and the tool says so.

@@ -1,4 +1,4 @@
-// v3.29.0: figures for the dashboard. Every amount comes from buildQuote (lib/quote.ts → lib/costing.ts), so the dashboard, the project
+// v3.29.0: figures for the Projects page (the dashboard until v3.32.0). Every amount comes from buildQuote (lib/quote.ts → lib/costing.ts), so the overview, the project
 // page and the quotation always agree. Pure: no database access.
 import { aggregate } from "@/lib/bom";
 import { buildQuote } from "@/lib/quote";

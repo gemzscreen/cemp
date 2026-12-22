@@ -1,167 +1,128 @@
-// v3.29.0: the dashboard. Key figures, the project you last touched with its cost build-up, the project register, and what is waiting.
+// v3.32.0: the dashboard, built around learning: lessons, darkwizscroll and a daily question, the subjects, the games,
+// then what is new and what to look up. Projects and estimating keep their pages and sit in the sidebar.
 import Link from "next/link";
 import { getMe, displayName } from "@/lib/auth";
 import Greeting from "@/components/Greeting";
 import WhatsNew from "@/components/WhatsNew";
-import { ESTIMATOR_META } from "@/lib/calc/estimate";
+import GameIcon from "@/components/GameIcon";
+import NavIcon from "@/components/NavIcon";
+import SubjectIcon from "@/components/SubjectIcon";
+import DailyQuestion, { type Question } from "@/components/DailyQuestion";
+import ScrollStreak from "@/components/ScrollStreak";
+import { ContinueLesson, OpenedCount } from "@/components/LearnProgress";
 import { GAMES } from "@/lib/games";
+import { gameStars } from "@/lib/game-stars";
+import { KIND_NAME, LEARN_COLS, SUBJECTS, inSubject, learnKind, shortTitle, toLearnEntry, type LearnKind } from "@/lib/subjects";
 import { BATCHES } from "@/content";
-import { day } from "@/lib/when";
-import { STATUS, breakdown, byCurrency, short, summarise, type ProjectRow, type ProjectSummary, type RevRow } from "@/lib/dashboard";
+import type { Section } from "@/content/types";
 
 export const metadata = { title: "Dashboard" };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const Status = ({ p }: { p: ProjectSummary }) => <span className={`ds-st is-${p.status}`}>{STATUS[p.status]}</span>;
+const HOW_MANY = (n: Record<LearnKind, number>) => [n.lesson && plural(n.lesson, "lesson"), n.problems && plural(n.problems, "problem set"), n.cards && plural(n.cards, "deck")].filter(Boolean).join(", ");
 
-/** The one thing to do next on a project. */
-function nextStep(p: ProjectSummary) {
-  const at = `/estimate/projects/${p.id}`, missing = p.materials - p.priced;
-  switch (p.status) {
-    case "empty": return { text: "Add a calculator result to start its bill of materials.", href: "/estimate", cta: "Add an item" };
-    case "pricing": return { text: `${plural(missing, "material has", "materials have")} no price yet, so the real total is higher.`, href: at, cta: "Add prices" };
-    case "ready": return { text: "Every material is priced. The quotation has not been issued.", href: `${at}/quote`, cta: "Prepare quotation" };
-    case "changed": return { text: `Quoted at ${short(p.quoted!.total, p.cur)} on ${day(p.quoted!.at)}. The estimate has changed since.`, href: `${at}/quote`, cta: "Revise quotation" };
-    default: return { text: `Quoted at ${short(p.quoted!.total, p.cur)} on ${day(p.quoted!.at)}.`, href: `${at}/quote`, cta: "Open quotation" };
-  }
+type Deck = { slug: string; title: string; current: { body: { sections?: Section[] } | null } | { body: { sections?: Section[] } | null }[] | null };
+/** Ten cards for today, the same all day (UTC+8) and spread over the decks. Cards still marked "verify" are left out. */
+function pickQuestions(decks: Deck[]): Question[] {
+  const today = Math.floor((Date.now() + 8 * 36e5) / 864e5);
+  const pools = decks.map((d) => {
+    const rev = Array.isArray(d.current) ? d.current[0] : d.current;
+    return (rev?.body?.sections ?? []).filter((s) => s.kind === "cards" && s.verified !== false).flatMap((s) => s.cards ?? []).map((c) => ({ q: c.q, a: c.a, deck: shortTitle(d.title), slug: d.slug }));
+  }).filter((p) => p.length);
+  return pools.length ? Array.from({ length: 10 }, (_, k) => { const p = pools[(today + k) % pools.length]; return p[(today * 7 + k * 5) % p.length]; }) : [];
 }
 
 export default async function Dashboard() {
   const { supabase, user, fullName, role } = await getMe();
   const canReview = role === "admin" || role === "editor", isAdmin = role === "admin";
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
-  const [{ data: projects }, { data: rates }, { data: issued }, { data: models }, { data: release }, { count: review }, { data: rels }, { count: panels }, { data: bests }, { data: scrollNew }] = await Promise.all([
-    supabase.from("estimate_projects").select("id,name,client,location,items,prices,costing,updated_at").order("updated_at", { ascending: false }),
-    supabase.from("user_rates").select("materials,labour,sets").eq("user_id", user!.id).maybeSingle(),
-    supabase.from("quote_revisions").select("project_id,rev,created_at,total:snapshot->r->total,cur:snapshot->>cur"),
-    supabase.from("sa_models").select("id,name,updated_at,format:model->>format").order("updated_at", { ascending: false }),
+  const [{ data: entries }, { data: decks }, { count: clauses }, { data: release }, { data: rels }, { data: bests }, { data: scrollNew }] = await Promise.all([
+    supabase.from("entries").select(LEARN_COLS).in("module", ["education", "tool", "practice"]).neq("status", "deprecated").order("created_at", { ascending: false }),
+    supabase.from("entries").select("slug,title,current:entry_revisions!entries_current_revision_fk(body)").like("slug", "flashcards-%").neq("status", "deprecated").order("slug"),
+    supabase.from("code_clauses").select("id", { count: "exact", head: true }),
     supabase.from("releases").select("version,batch_name").not("released_at", "is", null).order("id", { ascending: false }).limit(1).maybeSingle(),
-    canReview ? supabase.from("entries").select("id", { count: "exact", head: true }).eq("status", "review") : Promise.resolve({ count: 0 }),
     isAdmin ? supabase.from("releases").select("version,released_at") : Promise.resolve({ data: null }),
-    isAdmin ? supabase.from("entry_standards").select("std", { count: "exact", head: true }).eq("std", "bn").eq("verified", false) : Promise.resolve({ count: 0 }),
-    supabase.from("game_bests").select("stars"),
+    supabase.from("game_bests").select("game,stars"),
     supabase.from("scroll_docs").select("doc_id").eq("collection", "cards").gt("updated_at", weekAgo).neq("doc_id", user!.id),
   ]);
 
-  const revs = (issued ?? []) as unknown as RevRow[];
-  const list = ((projects ?? []) as ProjectRow[]).map((p) => summarise(p, rates, revs));
-  const last = list[0], frames = (models ?? []) as { id: string; name: string; updated_at: string; format: string | null }[];
-  const value = byCurrency(list.filter((p) => p.items > 0).map((p) => ({ cur: p.cur, v: p.cost.total })));
-  const quoted = byCurrency(list.filter((p) => p.quoted).map((p) => ({ cur: p.cur, v: p.quoted!.total })));
-  const nQuoted = list.filter((p) => p.quoted).length, toQuote = list.filter((p) => p.items > 0 && !p.quoted).length, changed = list.filter((p) => p.status === "changed").length;
-  const materials = list.reduce((s, p) => s + p.materials, 0), priced = list.reduce((s, p) => s + p.priced, 0);
+  const all = (entries ?? []).map(toLearnEntry), learn = all.filter((e) => e.module === "education");
+  const count = (list: typeof learn) => list.reduce((n, e) => { n[learnKind(e.slug)]++; return n; }, { lesson: 0, problems: 0, cards: 0 } as Record<LearnKind, number>);
+  const nAll = count(learn), nTools = all.filter((e) => e.module === "tool").length, nPractices = all.filter((e) => e.module === "practice").length;
+  const lessons = learn.filter((e) => e.slug.startsWith("lesson-")), newest = learn.slice(0, 6);
+  const questions = pickQuestions((decks ?? []) as unknown as Deck[]);
+  const stars = gameStars(bests), games = GAMES.filter((g) => g.live && g.href);
+  const got = games.reduce((s, g) => s + stars(g.slug).got, 0), max = games.reduce((s, g) => s + stars(g.slug).max, 0);
+  const review = canReview ? all.filter((e) => e.status === "review").length : 0;
   const synced = new Set((rels ?? []).filter((r) => r.released_at).map((r) => r.version));
   const unsynced = isAdmin ? BATCHES.filter((b) => !synced.has(b.version)).length : 0;
-  const stars = (bests ?? []).reduce((s, b) => s + Number(b.stars ?? 0), 0);
-  const todo = [
-    changed ? { href: "/estimate/projects", t: "Quotations to revise", n: changed } : null,
-    toQuote ? { href: "/estimate/projects", t: "Projects without a quotation", n: toQuote } : null,
-    review ? { href: "/admin/review/guided", t: "Entries to review", n: review } : null,
-    unsynced ? { href: "/admin", t: "Releases to sync", n: unsynced } : null,
-    panels ? { href: null, t: "Brunei panels to check", n: panels } : null,
-  ].filter((x): x is { href: string | null; t: string; n: number } => !!x);
-  const others = (c: typeof value) => c.slice(1).map((x) => `${short(x.v, x.cur)} in ${plural(x.n, "other project")}`).join(", ");
 
   return (
-    <div className="ds">
+    <div className="lh">
       {release && <WhatsNew version={release.version} name={release.batch_name} />}
-      <header className="ds-head">
+      <header className="lh-head">
         <Greeting name={displayName(fullName, user?.email)} />
-        <div className="ds-acts"><Link href="/estimate/projects" className="btn ghost">New project</Link><Link href="/estimate" className="btn gold">New estimate</Link></div>
+        {(review > 0 || unsynced > 0) && <p className="lh-admin">
+          {review > 0 && <Link href="/admin/review/guided">{plural(review, "entry", "entries")} to review</Link>}
+          {unsynced > 0 && <Link href="/admin">{plural(unsynced, "release")} to sync</Link>}
+        </p>}
       </header>
 
-      {last && <section className="ds-kpis" aria-label="Key figures">
-        <Link href="/estimate/projects"><span>Estimated value</span><b>{value[0] ? short(value[0].v, value[0].cur) : "₱0"}</b><small>{others(value) || plural(list.length, "project")}</small></Link>
-        <Link href="/estimate/projects"><span>Quoted</span><b>{quoted[0] ? short(quoted[0].v, quoted[0].cur) : "None yet"}</b><small>{quoted.length > 1 ? others(quoted) : nQuoted ? `${nQuoted} of ${plural(list.length, "project")}` : `${plural(toQuote, "project")} waiting`}</small></Link>
-        <Link href={last.priced < last.materials ? `/estimate/projects/${last.id}` : "/estimate/projects"}><span>Materials priced</span><b>{priced} <em>of {materials}</em></b>
-          <i className="ds-meter" aria-hidden><i style={{ width: `${materials ? (100 * priced) / materials : 0}%` }} /></i></Link>
-        <Link href="/analysis"><span>Structural models</span><b>{frames.length}</b><small>{frames[0] ? `Last saved ${day(frames[0].updated_at)}` : "None saved yet"}</small></Link>
-      </section>}
+      <div className={`lh-top ${questions.length ? "" : "two"}`}>
+        <section className="lh-tile lh-lessons">
+          <h2><Link href="/education">Lessons</Link></h2>
+          <p>Short lessons in plain words, problems worked step by step, and flashcards to test yourself.</p>
+          <span className="lh-nums"><span><b>{nAll.lesson}</b>lessons</span><span><b>{nAll.problems}</b>problem sets</span><span><b>{nAll.cards}</b>flashcard decks</span></span>
+          <ContinueLesson live={learn.map((e) => e.slug)} first={lessons.at(-1) ?? learn[0] ?? null} />
+        </section>
+        <a href="/scroll" className="lh-tile lh-scroll">
+          <h2>darkwiz<b>scroll</b></h2>
+          <p>Site knowledge one card at a time, with quizzes and a daily streak.</p>
+          <ScrollStreak fresh={(scrollNew ?? []).length} />
+          <span className="lh-start">Start scrolling</span>
+        </a>
+        {questions.length > 0 && <DailyQuestion list={questions} />}
+      </div>
 
-      <div className="ds-grid">
-        <div className="ds-col">
-          {last ? <LatestProject p={last} /> : <FirstRun />}
-          {list.length > 1 && <Register list={list} />}
+      <section className="lh-sec" aria-labelledby="lh-sub">
+        <h2 id="lh-sub">Subjects</h2>
+        <div className="lh-subs">
+          {SUBJECTS.map((s) => {
+            const mine = learn.filter((e) => inSubject(s, e));
+            return (
+              <Link key={s.slug} href={`/subjects/${s.slug}`} className="lh-sub">
+                <span className="lh-ico"><SubjectIcon name={s.icon} /></span>
+                <span className="lh-st"><b>{s.name}</b><small>{HOW_MANY(count(mine)) || "Calculators and site practice"}</small><OpenedCount slugs={mine.map((e) => e.slug)} /></span>
+              </Link>
+            );
+          })}
         </div>
-        <div className="ds-col">
-          <section className="panel ds-card">
-            <h2>Needs attention</h2>
-            {todo.length ? <ul className="ds-list">{todo.map((t) => <li key={t.t}>{t.href ? <Link href={t.href}><span>{t.t}</span><b>{t.n}</b></Link> : <div><span>{t.t}</span><b>{t.n}</b></div>}</li>)}</ul>
-              : <p className="fine">Nothing is waiting for you.</p>}
-          </section>
-          <section className="panel ds-card">
-            <div className="ds-ch"><h2>Structural models</h2><Link href="/analysis">Open analysis</Link></div>
-            {frames.length ? <ul className="ds-list">{frames.slice(0, 4).map((m) => <li key={m.id}><div><span>{m.name}<small>{m.format?.startsWith("cemp-sa3") ? "3D" : "2D"} frame, saved {day(m.updated_at)}</small></span></div></li>)}</ul>
-              : <p className="fine">Draw a 2D or 3D frame and save it to your account to see it here.</p>}
-          </section>
-          <section className="panel ds-card">
-            <h2>Learn</h2>
-            <ul className="ds-list">
-              <li><a href="/scroll"><span>darkwizscroll<small>Site knowledge, one card at a time</small></span>{(scrollNew ?? []).length > 0 && <b>New</b>}</a></li>
-              <li><Link href="/education"><span>Lessons<small>Worked problems and review decks</small></span></Link></li>
-              <li><Link href="/games"><span>Games<small>{plural(GAMES.filter((g) => g.live).length, "game")}, {plural(stars, "star")} earned</small></span></Link></li>
-            </ul>
-          </section>
+      </section>
+
+      <section className="lh-games" aria-labelledby="lh-play">
+        <div className="lh-gh"><h2 id="lh-play"><Link href="/games">Games</Link></h2><p>{got} of {max} stars earned</p></div>
+        <div className="lh-gl">
+          {games.map((g) => { const s = stars(g.slug); return (
+            <Link key={g.slug} href={g.href!}>
+              <GameIcon name={g.icon} size={44} /><b>{g.name}</b>
+              <span className="lh-stars"><i aria-hidden><i style={{ width: `${(100 * s.got) / s.max}%` }} /></i><small>{s.got ? `${s.got} of ${s.max} stars` : plural(s.levels, "level")}</small></span>
+            </Link>); })}
         </div>
+      </section>
+
+      <div className="lh-low">
+        {newest.length > 0 && <section className="panel lh-new-l">
+          <div className="lh-ch"><h2>Newest lessons</h2><Link href="/education">All lessons</Link></div>
+          <ul>{newest.map((e) => <li key={e.slug}><Link href={`/entry/${e.slug}`}><span>{shortTitle(e.title)}</span><small>{KIND_NAME[learnKind(e.slug)]}</small></Link></li>)}</ul>
+        </section>}
+        <section className="lh-look" aria-labelledby="lh-look">
+          <h2 id="lh-look">Look it up</h2>
+          <div>
+            {([["/tools", "tools", "Tools", plural(nTools, "calculator and checklist", "calculators and checklists")], ["/practices", "practices", "Practices", plural(nPractices, "site practice card")], ["/codes", "codes", "Codes", plural(clauses ?? 0, "clause") + " summarised"], ["/analysis", "analyse", "Structural Analysis", "2D and 3D frames"], ["/conversions", "convert", "Conversions", "Units and steel tables"], ["/estimate", "estimate", "Estimate", "Quantity calculators"]] as const).map(([href, icon, name, note]) =>
+              <Link key={href} href={href}><NavIcon name={icon} size={22} /><span><b>{name}</b><small>{note}</small></span></Link>)}
+          </div>
+        </section>
       </div>
     </div>
-  );
-}
-
-/** The project you last touched: what it comes to, what that is made of, and its items. */
-function LatestProject({ p }: { p: ProjectSummary }) {
-  const parts = breakdown(p.cost).filter((x) => x.v > 0), sum = parts.reduce((s, x) => s + x.v, 0), next = nextStep(p);
-  const rows = [...p.cost.items].sort((a, b) => b.lump - a.lump), govt = p.cost.kind === "govt";
-  return (
-    <section className="panel ds-card ds-last">
-      <div className="ds-ch">
-        <div><h2><Link href={`/estimate/projects/${p.id}`}>{p.name}</Link></h2><p className="fine">{[p.client, p.location, `updated ${day(p.updated_at)}`].filter(Boolean).join(", ")}</p></div>
-        <Status p={p} />
-      </div>
-      {sum > 0 && <>
-        <div className="ds-total"><b>{short(p.cost.total, p.cur)}</b><span>{p.status === "pricing" ? "so far, " : ""}{p.cost.vat > 0 ? "VAT included" : "no VAT"}</span></div>
-        <div className="ds-bar" aria-hidden>{parts.map((x) => <i key={x.key} className={`c-${x.key}`} style={{ flexGrow: x.v / sum }} title={`${x.name}: ${short(x.v, p.cur)}`} />)}</div>
-        <dl className="ds-key">{parts.map((x) => <div key={x.key}><dt><i className={`c-${x.key}`} aria-hidden />{x.name}</dt><dd>{short(x.v, p.cur)} <small>{((100 * x.v) / sum).toFixed(0)}%</small></dd></div>)}</dl>
-      </>}
-      {rows.length > 0 && <table className="ds-tbl">
-        <thead><tr><th>Item</th><th className="n opt">Direct cost</th><th className="n">{govt ? "Amount with VAT" : "Amount before VAT"}</th></tr></thead>
-        <tbody>{rows.slice(0, 6).map((r) => <tr key={r.id}><td>{r.label}{r.unpriced > 0 && <small>{plural(r.unpriced, "price")} missing</small>}</td><td className="n opt">{r.direct > 0 ? short(r.direct, p.cur) : ""}</td><td className="n">{r.direct > 0 ? short(r.lump, p.cur) : "Not priced"}</td></tr>)}</tbody>
-      </table>}
-      {rows.length > 6 && <p className="fine">{plural(rows.length - 6, "more item")} in the project.</p>}
-      <div className="ds-next"><p>{next.text}</p><Link href={next.href} className="btn">{next.cta}</Link></div>
-    </section>
-  );
-}
-
-function Register({ list }: { list: ProjectSummary[] }) {
-  return (
-    <section className="panel ds-card">
-      <div className="ds-ch"><h2>Projects</h2><Link href="/estimate/projects">View all</Link></div>
-      <table className="ds-tbl ds-reg">
-        <thead><tr><th>Project</th><th className="opt">Status</th><th className="n opt">Priced</th><th className="n">Estimate</th><th className="n opt">Updated</th></tr></thead>
-        <tbody>{list.slice(0, 8).map((p) => (
-          <tr key={p.id}>
-            <td><Link href={`/estimate/projects/${p.id}`}>{p.name}</Link>{(p.client || p.location) && <small>{[p.client, p.location].filter(Boolean).join(", ")}</small>}<span className="ds-sm"><Status p={p} /></span></td>
-            <td className="opt"><Status p={p} /></td>
-            <td className="n opt">{p.materials ? `${p.priced} of ${p.materials}` : ""}</td>
-            <td className="n">{p.items ? short(p.cost.total, p.cur) : ""}</td>
-            <td className="n opt">{day(p.updated_at)}</td>
-          </tr>))}</tbody>
-      </table>
-    </section>
-  );
-}
-
-function FirstRun() {
-  return (
-    <section className="panel ds-card ds-first">
-      <h2>Set up your first estimate</h2>
-      <ol>
-        <li><b>Run a calculator</b><span>{ESTIMATOR_META.length} estimators, from footings and CHB to tiles and paint.</span></li>
-        <li><b>Add the result to a project</b><span>CEMP builds the bill of materials as you add items.</span></li>
-        <li><b>Price it and issue the quotation</b><span>Labour, overhead, profit and VAT are worked out for you.</span></li>
-      </ol>
-      <Link href="/estimate" className="btn">Choose a calculator</Link>
-    </section>
   );
 }
