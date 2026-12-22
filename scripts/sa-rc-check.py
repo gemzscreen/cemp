@@ -28,10 +28,16 @@ def face(sec, n, db, ds, Mu):
     b, h, fc = sec["b"], sec["h"], sec["fc"]
     d = h - COVER - ds - db / 2
     As = n * area(db)
-    a = As * FY / (0.85 * fc * b)
-    c = a / b1(fc)
+    # Neutral axis by bisection on force balance; the steel stress is min(Es·εt, fy), so sections whose steel doesn't yield are right too
+    lo, hi = 1e-6, d
+    for _ in range(100):
+        c = (lo + hi) / 2
+        fs = min(FY, ES * 0.003 * (d - c) / c)
+        if 0.85 * fc * b * b1(fc) * c < As * fs: lo = c
+        else: hi = c
+    a = b1(fc) * c
     et = 0.003 * (d - c) / c
-    pMn = phi_of(et) * As * FY * (d - a / 2)
+    pMn = phi_of(et) * As * fs * (d - a / 2)
     ratio = Mu / pMn
     if Mu > 0:
         asmin = max(0.25 * math.sqrt(fc) / FY, 1.4 / FY) * b * d
