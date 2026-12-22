@@ -2,6 +2,14 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.30.0: soils, water, steel and site money (2026-12-22)
+
+- **Learn** (content batch, status review): eight lessons (isolated footing, retaining wall, column buckling, water pressure, cutting bars, formwork pressure, progress billing, earthwork volumes), three pages with eleven worked problems (hydraulics, soil mechanics, steel), four flashcard decks (63 cards: Building Code and accessibility, contracts and billing, math and mechanics, roads and pavements).
+- **darkwizscroll**: 67 new cards and five new topics (Soils & Earthworks, Water & Drainage, Roads, Running the Site, Building Code), three deep dives (reading a soil report, getting paid, the rainy season) and three drawings (wall pressure, tank head, pavement layers). Roadmap notes updated; procurement now points to RA 12009.
+- **darkwizscroll on phones**: a card taller than the screen lost its title and could not be scrolled back up to it. It now starts at the top (about 100 cards on a 375 × 667 screen).
+- Hand-worked numbers are recomputed by `scripts/learn-check-3-30.py`. Contract terms, Building Code, accessibility and road values carry a "verify" badge or edition note.
+- No migration. v3.29.0 is kept for the dashboard redesign.
+
 ## v3.28.0: Pipe Puzzle water supply (2026-12-22)
 
 - **Pipe Puzzle, levels 6 to 9: cold-water supply** (`/games/pipe?l=6`). Size every pipe from the meter to the fixtures: building supply, mains, branches and fixture branches, ½″ to 1½″ PPR. Each pipe carries the water supply fixture units (WSFU, UPC Table 610.3, private use; hose bibbs 2.5 for the first and 1.0 for each one after) of everything beyond it. The allowed WSFU comes from UPC Table 610.4 for a ¾″ meter: the pressure range is the pressure at the meter less 9.81 kPa per metre up to the highest fixture, and the length column is the first one not shorter than the longest run from the meter. Building supply ¾″ minimum. Levels: bungalow (the ¾″ rule bites before the load does), two baths on a 29 m run (100 ft column), an upstairs bath at 300 kPa (drops to the 30–45 psi range), a duplex on one meter 30 m away (1¼″ main). The sizing table is in the game with the level's range and column picked out.
