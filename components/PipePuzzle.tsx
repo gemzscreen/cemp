@@ -3,11 +3,21 @@
 // plumbing-code sizing rules at the lowest cost. All rules and costs are lib/pipe (pure, works offline).
 // Scores go through the shared game queue (lib/truss/store, game "pipe").
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { PIPE_LEVELS, pipeLevelById, SIZES, INCH, FIXTURES, JOIN_NAME, elements, joinOf, load, costOf, evaluate, fallOf, optimum, budgetOf, starsOf, startOf, PRICE_NOTE, RULE_NOTE,
   type PipeLevel, type Design, type Result, type Size, type Fit, type Pt } from "@/lib/pipe";
 import { recordRun, flush, localBests } from "@/lib/truss/store";
+import { SUPPLY_LEVELS } from "@/lib/pipe/supply";
+
+export const ALL_PIPE_LEVELS: { id: number; name: string }[] = [...PIPE_LEVELS, ...SUPPLY_LEVELS];
+export function LevelSelect({ id, go }: { id: number; go: (id: number) => void }) {
+  return (
+    <select className="tb-level" value={id} onChange={(e) => go(Number(e.target.value))} aria-label="Level">
+      <optgroup label="Drainage">{PIPE_LEVELS.map((l) => <option key={l.id} value={l.id}>Level {l.id}: {l.name}</option>)}</optgroup>
+      <optgroup label="Water supply">{SUPPLY_LEVELS.map((l) => <option key={l.id} value={l.id}>Level {l.id}: {l.name}</option>)}</optgroup>
+    </select>
+  );
+}
 
 const peso = (x: number) => "₱" + Math.round(x).toLocaleString("en-PH");
 const DKEY = (l: number) => `cemp-pipe-draft-${l}`;
@@ -17,11 +27,9 @@ const sameD = (a: Design, b: Design) => JSON.stringify(a) === JSON.stringify(b);
 
 type Out = { res: Result; stars: number; design: Design } | null;
 
-export default function PipePuzzle() {
-  const sp = useSearchParams();
-  const [lvId, setLvId] = useState(() => pipeLevelById(Number(sp.get("l") ?? 1)).id);
-  const lv = pipeLevelById(lvId);
-  const go = (id: number) => { setLvId(id); try { window.history.replaceState(null, "", `/games/pipe?l=${id}`); } catch {} };
+/** Drainage levels; PipeGame (components/PipeGame.tsx) picks this or SupplyPuzzle by level id. */
+export default function PipePuzzle({ id, go }: { id: number; go: (id: number) => void }) {
+  const lv = pipeLevelById(id);
   const [x, setX] = useState<Design>(() => startOf(lv));
   const [sel, setSel] = useState<string | null>(null);
   const [out, setOut] = useState<Out>(null);
@@ -63,9 +71,7 @@ export default function PipePuzzle() {
           <h1 style={{ margin: ".1rem 0" }}>Level {lv.id}: {lv.name}</h1>
           <p className="sub" style={{ margin: 0 }}>{lv.blurb}</p>
         </div>
-        <select className="tb-level" value={lv.id} onChange={(e) => go(Number(e.target.value))} aria-label="Level">
-          {PIPE_LEVELS.map((l) => <option key={l.id} value={l.id}>Level {l.id}: {l.name}</option>)}
-        </select>
+        <LevelSelect id={lv.id} go={go} />
       </div>
 
       <div className="tb-facts">
@@ -120,7 +126,7 @@ export default function PipePuzzle() {
         <button type="button" className="btn" style={{ marginTop: 0 }} onClick={test} disabled={!!out && !stale}>▶ Check against the code</button>
         <button type="button" className="btn ghost tb-cross" onClick={() => { setX(startOf(lv)); setOut(null); }}>↺ Start again</button>
         {stale && <span className="fine">Layout changed since the last check: check again.</span>}
-        {out && !stale && PIPE_LEVELS.find((l) => l.id === lv.id + 1) && out.res.pass && <button type="button" className="btn ghost tb-cross" onClick={() => go(lv.id + 1)}>Next level →</button>}
+        {out && !stale && ALL_PIPE_LEVELS.some((l) => l.id === lv.id + 1) && out.res.pass && <button type="button" className="btn ghost tb-cross" onClick={() => go(lv.id + 1)}>Next level →</button>}
       </div>
 
       {out && (

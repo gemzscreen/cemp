@@ -1518,3 +1518,12 @@ h2 + .mrow { border-top: 0; }
 .sz-tbl td { white-space: normal; }
 @media (min-width: 861px) { .sz-play.vert { grid-template-columns: minmax(280px, 400px) minmax(0, 1fr); align-items: start; } .sz-play:not(.vert) .sz-runs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .sz-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0 .5rem; margin-top: .3rem; } .sz-row > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; } .sz-slide { grid-template-columns: 42px minmax(0, 1fr) 42px; gap: .6rem; } .sz-t { font-size: 14px; } .sz-t.s { font-size: 13px; } .sz-draw svg.v { max-height: 470px; } }
+
+/* v3.28.0 Pipe Puzzle water supply */
+.ws-pipe { stroke: #2a6db0; } .ws-pipe.sel { stroke: #0f4f99; } .ws-pipe.bad { stroke: #d9443a; }
+.ws-meter { fill: #ffffff; stroke: #1e2b3c; stroke-width: 1.6; }
+.ws-tee { fill: #2a6db0; }
+.ws-sizes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ws-table { margin: .6rem 0; } .ws-table summary { cursor: pointer; font-weight: 700; }
+.ws-table td.ws-col, .ws-table th.ws-col { background: var(--tint-gold, #fdf3d6); font-weight: 800; }
+.ws-table tr.ws-off td { opacity: .45; }
