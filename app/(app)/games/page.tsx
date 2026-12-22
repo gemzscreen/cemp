@@ -7,6 +7,7 @@ import { BEAM_LEVELS, budgetOf } from "@/lib/beam";
 import { QTY_LEVELS } from "@/lib/qty";
 import { SCENES, hazardsOf } from "@/lib/hazard";
 import { PIPE_LEVELS, budgetOf as pipeBudget } from "@/lib/pipe";
+import { SUPPLY_LEVELS, sbudgetOf } from "@/lib/pipe/supply";
 import { SPLICE_LEVELS, budgetOf as spliceBudget } from "@/lib/splice";
 import GameIcon from "@/components/GameIcon";
 import OfflineButton from "@/components/OfflineButton";
@@ -31,7 +32,7 @@ export default async function GamesPage() {
   const beamTotal = beamData.reduce((s, b) => s + (b.stars as number), 0);
   const total = data.reduce((s, b) => s + (b.stars as number), 0);
   const cpmTotal = cpmData.reduce((s, b) => s + (b.stars as number), 0);
-  const starsOf = (slug: string) => (slug === "truss" ? `${total} / ${LEVELS.length * 3}` : slug === "cpm" ? `${cpmTotal} / ${CPM_LEVELS.length * 3}` : slug === "beam" ? `${beamTotal} / ${BEAM_LEVELS.length * 3}` : slug === "qty" ? `${qtyTotal} / ${QTY_LEVELS.length * 3}` : slug === "hazard" ? `${hzTotal} / ${SCENES.length * 3}` : slug === "pipe" ? `${ppTotal} / ${PIPE_LEVELS.length * 3}` : slug === "splice" ? `${szTotal} / ${SPLICE_LEVELS.length * 3}` : "–");
+  const starsOf = (slug: string) => (slug === "truss" ? `${total} / ${LEVELS.length * 3}` : slug === "cpm" ? `${cpmTotal} / ${CPM_LEVELS.length * 3}` : slug === "beam" ? `${beamTotal} / ${BEAM_LEVELS.length * 3}` : slug === "qty" ? `${qtyTotal} / ${QTY_LEVELS.length * 3}` : slug === "hazard" ? `${hzTotal} / ${SCENES.length * 3}` : slug === "pipe" ? `${ppTotal} / ${(PIPE_LEVELS.length + SUPPLY_LEVELS.length) * 3}` : slug === "splice" ? `${szTotal} / ${SPLICE_LEVELS.length * 3}` : "–");
   return (
     <div>
       <div className="lib-head">
@@ -175,9 +176,9 @@ export default async function GamesPage() {
         <div className="tb-hub-head">
           <div>
             <h2 style={{ margin: 0 }}>Pipe Puzzle levels</h2>
-            <p className="sub" style={{ margin: ".2rem 0 0" }}>Size every trap arm and drain, choose 2% or 1% slope and a sanitary tee or wye at each junction. Checks follow the UPC fixture-unit tables that the Philippine plumbing code is based on (verify locally). 3★ within 2% of the cheapest passing layout, 2★ within budget.</p>
+            <p className="sub" style={{ margin: ".2rem 0 0" }}>Levels 1–5, drainage: size every trap arm and drain, choose 2% or 1% slope and a sanitary tee or wye at each junction. Levels 6–9, water supply: size every pipe from the meter by its fixture units, the pressure left and the longest run. Checks follow the UPC fixture-unit tables that the Philippine plumbing code is based on (verify locally). 3★ within 2% of the cheapest passing layout, 2★ within budget.</p>
           </div>
-          <div className="tb-total">★ {ppTotal} / {PIPE_LEVELS.length * 3}</div>
+          <div className="tb-total">★ {ppTotal} / {(PIPE_LEVELS.length + SUPPLY_LEVELS.length) * 3}</div>
         </div>
         <div className="tb-levels">
           {PIPE_LEVELS.map((l) => {
@@ -186,6 +187,16 @@ export default async function GamesPage() {
               <Link key={l.id} href={`/games/pipe?l=${l.id}`} className="tb-level-card">
                 <span className="tb-lnum">{l.id}</span>
                 <span className="tb-lbody"><strong>{l.name}</strong><small>{l.fixtures.length} fixtures · budget {peso(pipeBudget(l))}</small></span>
+                <span className="tb-lstars">{[1, 2, 3].map((i) => <span key={i} className={b && i <= (b.stars as number) ? "on" : ""}>★</span>)}<small>{b?.best_cost != null ? `best ${peso(Number(b.best_cost))}` : b ? `${b.runs} run(s)` : "not played"}</small></span>
+              </Link>
+            );
+          })}
+          {SUPPLY_LEVELS.map((l) => {
+            const b = ppBest.get(l.id);
+            return (
+              <Link key={l.id} href={`/games/pipe?l=${l.id}`} className="tb-level-card">
+                <span className="tb-lnum">{l.id}</span>
+                <span className="tb-lbody"><strong>{l.name}</strong><small>{l.outlets.length} outlets · budget {peso(sbudgetOf(l))}</small></span>
                 <span className="tb-lstars">{[1, 2, 3].map((i) => <span key={i} className={b && i <= (b.stars as number) ? "on" : ""}>★</span>)}<small>{b?.best_cost != null ? `best ${peso(Number(b.best_cost))}` : b ? `${b.runs} run(s)` : "not played"}</small></span>
               </Link>
             );

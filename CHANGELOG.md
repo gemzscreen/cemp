@@ -2,6 +2,13 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.28.0: Pipe Puzzle water supply (2026-12-22)
+
+- **Pipe Puzzle, levels 6 to 9: cold-water supply** (`/games/pipe?l=6`). Size every pipe from the meter to the fixtures: building supply, mains, branches and fixture branches, ½″ to 1½″ PPR. Each pipe carries the water supply fixture units (WSFU, UPC Table 610.3, private use; hose bibbs 2.5 for the first and 1.0 for each one after) of everything beyond it. The allowed WSFU comes from UPC Table 610.4 for a ¾″ meter: the pressure range is the pressure at the meter less 9.81 kPa per metre up to the highest fixture, and the length column is the first one not shorter than the longest run from the meter. Building supply ¾″ minimum. Levels: bungalow (the ¾″ rule bites before the load does), two baths on a 29 m run (100 ft column), an upstairs bath at 300 kPa (drops to the 30–45 psi range), a duplex on one meter 30 m away (1¼″ main). The sizing table is in the game with the level's range and column picked out.
+- Engine `lib/pipe/supply.ts` and levels `lib/pipe/supply-levels.ts` (pure TS). `components/PipeGame.tsx` picks the drainage or the supply game by level; both list every level. Scores use the existing `pipe` game key, so no migration.
+- Checked by `npx tsx scripts/pipe-supply-dump.ts | python3 scripts/pipe-supply-check.py` (tables typed again in psi and feet; 12,000 random layouts, 0 mismatches; brute-force cheapest layout on every level). Drainage check unchanged and still passing.
+- Prices: PPR PN20 ½″, ¾″ and 1¼″ from the Pakyawan Guide price list (₱179, ₱268 and ₱660 per 3 m); 1″ and 1½″ are indicative. Fittings are not counted. Check against a current canvass. Many PH water districts fit ½″ meters and give less than 207 kPa; the rules note says so.
+
 ## v3.27.0: Splice Zone, more to learn, more to scroll (2026-12-22)
 
 - **Splice Zone** (`/games/splice`, six levels): add laps so every piece fits the stock bar, then slide them to where the code and the moment diagram allow. Class B lap from the shared calculator, hinge zones and center half from NSCP 418.6.3 and 418.7.4, hoops along the lap, staggered groups. Engine `lib/splice`; checked by `scripts/splice-check.py` (2,432 checks: 400 random layouts per level against a separate Python version, and an exhaustive search for the cheapest layout).
