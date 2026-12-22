@@ -69,9 +69,10 @@ import v3250 from "./batches/v3_25_0";
 import v3260 from "./batches/v3_26_0";
 import v3270 from "./batches/v3_27_0";
 import v3280 from "./batches/v3_28_0";
+import v3290 from "./batches/v3_29_0";
 
 /** All content batches managed as code. Older batches (v0.1–v0.3) were seeded by SQL migrations. */
-export const BATCHES: Batch[] = [v040, v050, v060, v070, v111, v120, v130, v200, v201, v202, v210, v211, v220, v230, v240, v250, v260, v270, v280, v290, v2100, v2110, v2120, v2121, v2130, v2140, v2150, v2160, v2170, v2180, v2190, v2200, v2210, v2220, v2230, v2240, v2250, v2260, v2270, v300, v310, v320, v330, v340, v341, v350, v351, v360, v370, v380, v390, v3100, v3110, v3120, v3130, v3140, v3150, v3160, v3170, v3180, v3190, v3200, v3210, v3220, v3230, v3240, v3250, v3260, v3270, v3280];
+export const BATCHES: Batch[] = [v040, v050, v060, v070, v111, v120, v130, v200, v201, v202, v210, v211, v220, v230, v240, v250, v260, v270, v280, v290, v2100, v2110, v2120, v2121, v2130, v2140, v2150, v2160, v2170, v2180, v2190, v2200, v2210, v2220, v2230, v2240, v2250, v2260, v2270, v300, v310, v320, v330, v340, v341, v350, v351, v360, v370, v380, v390, v3100, v3110, v3120, v3130, v3140, v3150, v3160, v3170, v3180, v3190, v3200, v3210, v3220, v3230, v3240, v3250, v3260, v3270, v3280, v3290];
 
 /** v3.25.0: a version that changed only the app, with nothing to load into the database except its release note. */
 export const isCodeOnly = (b: Batch) => !b.entries.length && !b.clauses.length && !b.documents?.length && !b.standards?.length;

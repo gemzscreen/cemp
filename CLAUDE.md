@@ -183,8 +183,14 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - UI `components/SpliceZone.tsx` on `/games/splice?l=N`; runs via `recordRun(run, "splice")`, cost = ₱.
 - New worked problems: `calcProblem` (from the calculators) or `handProblem` (by hand) in `content/problem.ts`. Every hand-worked number goes into `scripts/learn-check.py`, which must print ALL PASS.
 
+## Dashboard and sidebar (v3.29.0)
+- Money on the dashboard comes only from `summarise()` in `lib/dashboard.ts` (→ `buildQuote`). Never add currencies together; use `byCurrency()`.
+- Dashboard classes start with `ds-`, sidebar classes with `sd-`. Cost colours `--c-mat … --c-vat` are a checked colour-blind-safe set, light and Night: keep their order and don't use them for other meanings.
+- Sidebar rows = `GROUPS` in `components/SideNav.tsx`; it is icons only by default and opens from 1,200 px (CSS), so every row needs an icon in `NavIcon`.
+- Typeface = `--font-ui` (IBM Plex Sans, `app/layout.tsx`). `.quote-doc` and printed sheets keep the system typeface.
+
 ## New look (v3.26.0)
-- Navigation = `components/SideNav.tsx` (`TABS`, each with the paths it covers). A new top-level route must be added to a tab's `match` and, if it has its own name, to `PageName`. New look-up or play pages are linked from `/library`, settings and admin pages from `/more`; don't add menus to the top bar.
+- Navigation = `components/SideNav.tsx` (`GROUPS` for computers, `TABS` for phones, each with the paths it covers). A new top-level route must be added to both `match` lists and, if it has its own name, to `PageName`. New look-up or play pages are linked from `/library`, settings and admin pages from `/more`; don't add menus to the top bar.
 - Phones (≤ 860 px) have a fixed tab bar: anything `position: sticky; bottom` needs `bottom: calc(72px + env(safe-area-inset-bottom, 0px))` there.
 - No offset shadows or patterned page backgrounds. Main action = `.btn.gold`, one per panel. List rows = `.mrow`, counts = `.mcount`.
 - `components/FormNudge.tsx` (app layout) works around a React delay after server actions that redirect. Keep it until a React or Next upgrade is shown not to need it.

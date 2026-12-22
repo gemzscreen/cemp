@@ -2,6 +2,15 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.29.0: new dashboard and sidebar (2026-12-22)
+
+- **Dashboard** (`app/(app)/page.tsx`): key figures (estimated value, quoted value, materials priced, structural models), the latest project with its total, cost build-up bar, items and next step, a project register with statuses, Needs attention, saved structural models and Learn. New accounts see three set-up steps.
+- **Figures** come from `lib/dashboard.ts`, which calls `buildQuote`, so they match the project page and the quotation. Pesos and Brunei dollars are never added together. "Changed since quote" compares today's total with the last issued revision.
+- **Sidebar** (`components/SideNav.tsx`) from 861 px: Work, Reference, Learn, Review and More, with labels from 1,200 px and icons only below that, on Structural Analysis, or when folded (kept on the device). Phones keep the five tabs.
+- **Search**: `/` puts the cursor in the top-bar search (`components/SearchBox.tsx`).
+- **Typeface**: IBM Plex Sans through `next/font` (served from CEMP, works offline, carries ₱). Quotations and printed calculation sheets keep their old typeface so their page breaks don't move.
+- No migration.
+
 ## v3.28.0: Pipe Puzzle water supply (2026-12-22)
 
 - **Pipe Puzzle, levels 6 to 9: cold-water supply** (`/games/pipe?l=6`). Size every pipe from the meter to the fixtures: building supply, mains, branches and fixture branches, ½″ to 1½″ PPR. Each pipe carries the water supply fixture units (WSFU, UPC Table 610.3, private use; hose bibbs 2.5 for the first and 1.0 for each one after) of everything beyond it. The allowed WSFU comes from UPC Table 610.4 for a ¾″ meter: the pressure range is the pressure at the meter less 9.81 kPa per metre up to the highest fixture, and the length column is the first one not shorter than the longest run from the meter. Building supply ¾″ minimum. Levels: bungalow (the ¾″ rule bites before the load does), two baths on a 29 m run (100 ft column), an upstairs bath at 300 kPa (drops to the 30–45 psi range), a duplex on one meter 30 m away (1¼″ main). The sizing table is in the game with the level's range and column picked out.

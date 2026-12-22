@@ -9,6 +9,7 @@ import Avatar from "@/components/Avatar";
 import Clock from "@/components/Clock";
 import FormNudge from "@/components/FormNudge";
 import NavIcon from "@/components/NavIcon";
+import SearchBox from "@/components/SearchBox";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { supabase, user, role, fullName, avatar, jobTitle } = await getMe();
@@ -19,11 +20,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <>
-      <SideNav todo={todo ?? 0} />
+      <SideNav todo={todo ?? 0} canReview={canReview} />
       <header className="topbar">
         <Link href="/" className="brand" title="CEMP · Construction Estimating and Management Platform"><img src="/icons/logo.svg" alt="CEMP home" className="logo" width={34} height={34} /></Link>
         <PageName />
-        <form action="/search" className="nav-search"><input name="q" placeholder="Search tools, codes, practices" aria-label="Search CEMP" /></form>
+        <SearchBox />
         <Link href="/search" className="top-search" aria-label="Search"><NavIcon name="search" size={22} /></Link>
         <Suspense fallback={<span className="navmenu-fallback">Account</span>}>
           <NavMenu className="me" align="right" label={<span className="acct"><Avatar name={name} src={avatar} /><span className="hi"><b>{firstName(name)}</b></span></span>}>

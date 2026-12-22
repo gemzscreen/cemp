@@ -128,6 +128,7 @@ Read-only, key-authenticated API at `/api/v1` for darkwizscroll, DARKWIZ CT and 
 | v3.26.0 | New look (work-first home, five-place navigation, phone layouts) and guided review 🔄 |
 | v3.27.0 | Splice Zone game, 7 lessons, 10 worked problems, 5 flashcard decks, 42 darkwizscroll cards 🔄 |
 | v3.28.0 | Pipe Puzzle water supply: 4 levels sized by fixture units, pressure and longest run 🔄 |
+| v3.29.0 | New dashboard (project costing, statuses, key figures) and grouped sidebar 🔄 |
 | v2.5.0 | Costing extras: My rates (labour + price list), trade-crew labour presets, quotation revisions R0/R1/R2 ✅ |
 | v2.4.0 | Games: Critical Path Rush (find the critical path; crash to deadline at least cost) ✅ |
 | v2.3.0 | Truss Builder: drag joints, deck types, BS 5950 option, crowd patch loading + crossing animation, re-calibrated budgets ✅ |
