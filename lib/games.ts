@@ -14,5 +14,6 @@ export const GAMES: Game[] = [
     blurb: "Tap the unsafe acts and conditions in five site scenes: ladders, trenches, scaffolds, slab edges, fit-out. Each hazard explained with the fix." },
   { slug: "pipe", name: "Pipe Puzzle", icon: "pipe", live: true, href: "/games/pipe",
     blurb: "Size the trap arms, branches, stacks and house drain, pick slopes and fittings: pass the plumbing-code sizing rules at the lowest ₱. Five levels." },
-  { slug: "splice", name: "Splice Zone", icon: "splice", live: false, blurb: "Place lap splices where the code allows them in beams and columns." },
+  { slug: "splice", name: "Splice Zone", icon: "splice", live: true, href: "/games/splice",
+    blurb: "Slide each lap to where the code allows it, in beams, a slab and seismic columns. Shortest laps and fewest hoops win. Six levels." },
 ];

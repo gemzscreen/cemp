@@ -7,6 +7,7 @@ import { BEAM_LEVELS, budgetOf } from "@/lib/beam";
 import { QTY_LEVELS } from "@/lib/qty";
 import { SCENES, hazardsOf } from "@/lib/hazard";
 import { PIPE_LEVELS, budgetOf as pipeBudget } from "@/lib/pipe";
+import { SPLICE_LEVELS, budgetOf as spliceBudget } from "@/lib/splice";
 import GameIcon from "@/components/GameIcon";
 import OfflineButton from "@/components/OfflineButton";
 
@@ -16,7 +17,8 @@ const peso = (x: number) => "₱" + Math.round(x).toLocaleString("en-PH");
 export default async function GamesPage() {
   const { supabase } = await getMe();
   const { data: all } = await supabase.from("game_bests").select("game,level,stars,best_cost,runs");
-  const data = (all ?? []).filter((b) => b.game === "truss"), cpmData = (all ?? []).filter((b) => b.game === "cpm"), beamData = (all ?? []).filter((b) => b.game === "beam"), qtyData = (all ?? []).filter((b) => b.game === "qty"), hzData = (all ?? []).filter((b) => b.game === "hazard"), ppData = (all ?? []).filter((b) => b.game === "pipe");
+  const data = (all ?? []).filter((b) => b.game === "truss"), cpmData = (all ?? []).filter((b) => b.game === "cpm"), beamData = (all ?? []).filter((b) => b.game === "beam"), qtyData = (all ?? []).filter((b) => b.game === "qty"), hzData = (all ?? []).filter((b) => b.game === "hazard"), ppData = (all ?? []).filter((b) => b.game === "pipe"), szData = (all ?? []).filter((b) => b.game === "splice");
+  const szBest = new Map(szData.map((b) => [b.level as number, b])), szTotal = szData.reduce((s, b) => s + (b.stars as number), 0);
   const ppBest = new Map(ppData.map((b) => [b.level as number, b]));
   const ppTotal = ppData.reduce((s, b) => s + (b.stars as number), 0);
   const hzBest = new Map(hzData.map((b) => [b.level as number, b]));
@@ -29,7 +31,7 @@ export default async function GamesPage() {
   const beamTotal = beamData.reduce((s, b) => s + (b.stars as number), 0);
   const total = data.reduce((s, b) => s + (b.stars as number), 0);
   const cpmTotal = cpmData.reduce((s, b) => s + (b.stars as number), 0);
-  const starsOf = (slug: string) => (slug === "truss" ? `${total} / ${LEVELS.length * 3}` : slug === "cpm" ? `${cpmTotal} / ${CPM_LEVELS.length * 3}` : slug === "beam" ? `${beamTotal} / ${BEAM_LEVELS.length * 3}` : slug === "qty" ? `${qtyTotal} / ${QTY_LEVELS.length * 3}` : slug === "hazard" ? `${hzTotal} / ${SCENES.length * 3}` : slug === "pipe" ? `${ppTotal} / ${PIPE_LEVELS.length * 3}` : "–");
+  const starsOf = (slug: string) => (slug === "truss" ? `${total} / ${LEVELS.length * 3}` : slug === "cpm" ? `${cpmTotal} / ${CPM_LEVELS.length * 3}` : slug === "beam" ? `${beamTotal} / ${BEAM_LEVELS.length * 3}` : slug === "qty" ? `${qtyTotal} / ${QTY_LEVELS.length * 3}` : slug === "hazard" ? `${hzTotal} / ${SCENES.length * 3}` : slug === "pipe" ? `${ppTotal} / ${PIPE_LEVELS.length * 3}` : slug === "splice" ? `${szTotal} / ${SPLICE_LEVELS.length * 3}` : "–");
   return (
     <div>
       <div className="lib-head">
@@ -190,6 +192,28 @@ export default async function GamesPage() {
           })}
         </div>
         <div style={{ marginTop: ".8rem" }}><OfflineButton urls={["/games", "/games/pipe"]} label="Save Pipe Puzzle for offline" /></div>
+      </section>
+      <section className="panel tb-hub" id="splice" style={{ marginTop: "1.2rem" }}>
+        <div className="tb-hub-head">
+          <div>
+            <h2 style={{ margin: 0 }}>Splice Zone levels</h2>
+            <p className="sub" style={{ margin: ".2rem 0 0" }}>Add laps so that every piece fits the stock bar, then slide them to where the code and the moment diagram allow. Lap length, seismic zones and hoops follow NSCP 2015. 3★ for the cheapest layout, 2★ within budget.</p>
+          </div>
+          <div className="tb-total">★ {szTotal} / {SPLICE_LEVELS.length * 3}</div>
+        </div>
+        <div className="tb-levels">
+          {SPLICE_LEVELS.map((l) => {
+            const b = szBest.get(l.id);
+            return (
+              <Link key={l.id} href={`/games/splice?l=${l.id}`} className="tb-level-card">
+                <span className="tb-lnum">{l.id}</span>
+                <span className="tb-lbody"><strong>{l.name}</strong><small>{l.seismic ? "seismic" : "ordinary"} {l.kind} · budget {peso(spliceBudget(l))}</small></span>
+                <span className="tb-lstars">{[1, 2, 3].map((i) => <span key={i} className={b && i <= (b.stars as number) ? "on" : ""}>★</span>)}<small>{b?.best_cost != null ? `best ${peso(Number(b.best_cost))}` : b ? `${b.runs} run(s)` : "not played"}</small></span>
+              </Link>
+            );
+          })}
+        </div>
+        <div style={{ marginTop: ".8rem" }}><OfflineButton urls={["/games", "/games/splice"]} label="Save Splice Zone for offline" /></div>
       </section>
     </div>
   );

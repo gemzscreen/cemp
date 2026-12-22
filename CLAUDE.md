@@ -176,6 +176,12 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - Ceilings `MARKUP_CEILINGS` / `ceilingCheck` in `lib/costing.ts` are indicative (DPWH DO 29 s.2011): warn only, keep the verify note. Search for the current DPWH order before changing them.
 - Any change to `lib/costing.ts` or the workbook: `npx tsx scripts/costing-check.ts && python3 scripts/costing-check.py` must print ALL PASS.
 
+## Splice Zone and learning content (v3.27.0)
+- Engine `lib/splice` (pure): `evaluate`, `optimum` (fewest laps, shortest lap, widest hoops), `useAt` (moment coefficients 406.5, share of the bar used). Lap length comes from `CALCS["dev-length-tension"]`, never hard-code it. The 50% rule is good practice and is labelled so. Levels in `lib/splice/levels.ts`.
+- Any change to the engine, a level or the development length calculator: `npx tsx scripts/splice-dump.ts | python3 scripts/splice-check.py` must print ALL PASS; screenshot every level (desktop and 375 px).
+- UI `components/SpliceZone.tsx` on `/games/splice?l=N`; runs via `recordRun(run, "splice")`, cost = ₱.
+- New worked problems: `calcProblem` (from the calculators) or `handProblem` (by hand) in `content/problem.ts`. Every hand-worked number goes into `scripts/learn-check.py`, which must print ALL PASS.
+
 ## New look (v3.26.0)
 - Navigation = `components/SideNav.tsx` (`TABS`, each with the paths it covers). A new top-level route must be added to a tab's `match` and, if it has its own name, to `PageName`. New look-up or play pages are linked from `/library`, settings and admin pages from `/more`; don't add menus to the top bar.
 - Phones (≤ 860 px) have a fixed tab bar: anything `position: sticky; bottom` needs `bottom: calc(72px + env(safe-area-inset-bottom, 0px))` there.

@@ -2,6 +2,14 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.27.0: Splice Zone, more to learn, more to scroll (2026-12-22)
+
+- **Splice Zone** (`/games/splice`, six levels): add laps so every piece fits the stock bar, then slide them to where the code and the moment diagram allow. Class B lap from the shared calculator, hinge zones and center half from NSCP 418.6.3 and 418.7.4, hoops along the lap, staggered groups. Engine `lib/splice`; checked by `scripts/splice-check.py` (2,432 checks: 400 random layouts per level against a separate Python version, and an exhaustive search for the cheapest layout).
+- **Learn** (content batch, status review): seven lessons (load takedown, shear and moment, lap splices, mix water, earthquake force, crashing a schedule, drawing to price), three pages with ten worked problems, five flashcard decks (73 cards). Hand-worked numbers recomputed by `scripts/learn-check.py`.
+- **darkwizscroll**: 42 new cards (numbers, myths, site scenarios, step cards, quizzes, history).
+- **Game scores**: if the database refuses one game's scores, the scores of the other games are still sent.
+- Migration `20261222120000_v3_27_0_game_splice.sql` lets the database accept Splice Zone scores. Until it is applied, those scores wait on the device.
+
 ## v3.26.0: new look and guided review (2026-12-22)
 
 - **Navigation**: `components/SideNav.tsx`, five places (Home, Estimate, Analyse, Library, More): a tab bar along the bottom on phones, a 92 px rail on the left from 861 px. It replaces the top menu bar and hamburger (`HeaderNav` removed). `/library` holds the modules, darkwizscroll, Games and the topic tree; `/more` holds settings, records, admin and the display switch.

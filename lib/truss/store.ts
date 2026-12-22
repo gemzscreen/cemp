@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Design, Settings } from "./index";
 
 const QKEY = "cemp-game-queue", DKEY = (l: number) => `cemp-truss-draft-${l}`, BKEY = "cemp-truss-bests", SKEY = "cemp-truss-settings";
-export type GameKey = "truss" | "cpm" | "beam" | "qty" | "hazard" | "pipe";
+export type GameKey = "truss" | "cpm" | "beam" | "qty" | "hazard" | "pipe" | "splice";
 export type Run = { client_id: string; game: GameKey; level: number; passed: boolean; stars: number; cost: number; weight: number; max_ratio: number; design: Design; created_at: string;
   deck?: string; code?: string; std?: boolean }; // v2.3.0: setting played; std = level default deck + AISC (only std runs set best cost)
 export type Best = { stars: number; best_cost: number | null };
@@ -53,9 +53,12 @@ export async function flush(): Promise<number> {
   if (!q.length || (typeof navigator !== "undefined" && !navigator.onLine)) return q.length;
   try {
     const sb = createClient();
-    const { error } = await sb.from("game_runs").upsert(q, { onConflict: "user_id,client_id", ignoreDuplicates: true });
-    if (error) return q.length;
-    const sent = new Set(q.map((x) => x.client_id));
+    const send = async (runs: Run[]) => !(await sb.from("game_runs").upsert(runs, { onConflict: "user_id,client_id", ignoreDuplicates: true })).error;
+    const sent = new Set<string>();
+    // v3.27.0: if the database refuses the batch, send game by game, so a game it does not know yet cannot hold back the others.
+    if (await send(q)) q.forEach((x) => sent.add(x.client_id));
+    else for (const g of new Set(q.map((x) => x.game))) { const part = q.filter((x) => x.game === g); if (part.length < q.length && (await send(part))) part.forEach((x) => sent.add(x.client_id)); }
+    if (!sent.size) return q.length;
     set(QKEY, get<Run[]>(QKEY, []).filter((x) => !sent.has(x.client_id)));
     return pending();
   } catch { return q.length; }
