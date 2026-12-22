@@ -9,6 +9,15 @@ const PATHS: Record<string, React.ReactNode> = {
   analyse: <><path d="M5 20V6.5h14V20" /><path d="M3 20h4M17 20h4" /><path d="M5 6.5c3 5 11 5 14 0" /></>,
   more: <><path d="M4 7h16M4 12h16M4 17h16" /></>,
   search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></>,
+  // v3.29.0, sidebar
+  rates: <><path d="M12.6 3.5H20v7.4l-9.1 9.1a1.5 1.5 0 0 1-2.1 0L3.5 14.7a1.5 1.5 0 0 1 0-2.1Z" /><circle cx="16" cy="7.8" r="1.2" /></>,
+  tools: <><path d="M4 20V4l16 16Z" /><path d="M8.5 15.5v-3l3 3ZM4 8.5h1.8M4 12h1.8M4 15.5h1.8" /></>,
+  practices: <><path d="M3 17.5h18M5 17.5v-2a7 7 0 0 1 14 0v2" /><path d="M9.7 9V6.8a1 1 0 0 1 1-1h2.6a1 1 0 0 1 1 1V9M9.7 9v3.5M14.3 9v3.5" /></>,
+  codes: <><path d="M6 3.5h9l4 4V20.5H6Z" /><path d="M14.5 3.5V8H19M9 12h7M9 15.5h7" /></>,
+  topics: <><path d="M4 5h6v5H4ZM14 9.5h6v4h-6ZM14 16h6v4h-6Z" /><path d="M7 10v8h7M7 11.5h7" /></>,
+  review: <><path d="m4 6.5 1.5 1.5L8.5 5M4 13l1.5 1.5 3-3M4 19.5 5.5 21l3-3" /><path d="M12 7h8M12 13.5h8M12 19.5h8" /></>,
+  settings: <><path d="M4 7h9M17.5 7H20M4 17h2.5M11 17h9" /><circle cx="15.2" cy="7" r="2.2" /><circle cx="8.8" cy="17" r="2.2" /></>,
+  fold: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M9.5 4.5v15M16 9.5 13.5 12l2.5 2.5" /></>,
   // learn: open book
   learn: <><path d="M12 6.5C10.2 5 7.4 4.5 3.5 4.8v13.4c3.9-.3 6.7.2 8.5 1.8 1.8-1.6 4.6-2.1 8.5-1.8V4.8C16.6 4.5 13.8 5 12 6.5Z" /><path d="M12 6.5V20" /></>,
   // games: game pad
