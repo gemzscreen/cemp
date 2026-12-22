@@ -11,6 +11,7 @@ import { normalizeCosting } from "@/lib/costing";
 import SubmitButton from "@/components/SubmitButton";
 import PrintButton from "@/components/PrintButton";
 import { updateProject, removeItem, deleteProject, type EstItem } from "../../actions";
+import { day, dayTime } from "@/lib/when";
 
 export const metadata = { title: "Estimate BOM" };
 
@@ -39,7 +40,7 @@ export default async function ProjectBom({ params, searchParams }: { params: Pro
       <div className="lib-head">
         <div>
           <h1>{p.name}</h1>
-          <p className="sub" style={{ margin: 0 }}>{[p.client && `Client: ${p.client}`, p.location && `Location: ${p.location}`, `${items.length} item(s)`, `updated ${new Date(p.updated_at).toLocaleString()}`].filter(Boolean).join(" · ")}</p>
+          <p className="sub" style={{ margin: 0 }}>{[p.client && `Client: ${p.client}`, p.location && `Location: ${p.location}`, `${items.length} item(s)`, `updated ${dayTime(p.updated_at)}`].filter(Boolean).join(" · ")}</p>
         </div>
         <div className="est-actions no-print">
           <Link className="btn" href={`/estimate/projects/${id}/quote`} style={{ width: "auto", margin: 0 }}>Quotation</Link>
@@ -86,7 +87,7 @@ export default async function ProjectBom({ params, searchParams }: { params: Pro
             <div key={it.id} id={`item-${it.id}`} className="bom-item">
               <div>
                 <Link className="item-link" href={revise(it)} title="Open in the calculator to revise"><strong>{k + 1}. {it.label}</strong></Link> <span className="muted">({c?.title ?? it.calcKey})</span>
-                {it.updatedAt && <span className="fine"> · revised {new Date(it.updatedAt).toLocaleDateString()}</span>}
+                {it.updatedAt && <span className="fine"> · revised {day(it.updatedAt)}</span>}
                 <div className="fine">{dims}</div>
                 <div className="fine">{it.materials.map((m) => `${m.name}: ${showQty(m.unit, m.qty)} ${m.unit}`).join(" · ")}</div>
               </div>

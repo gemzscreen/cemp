@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getMe } from "@/lib/auth";
 import { diffLines, sectionsToLines } from "@/lib/sections";
 import { restoreRevision } from "../../editor-actions";
+import { day, dayTime } from "@/lib/when";
 
 export const metadata = { title: "History" };
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
@@ -41,11 +42,11 @@ export default async function History({ params, searchParams }: { params: Promis
           <tbody>{revs.map((r) => (
             <tr key={r.id} className={r.id === e.current_revision_id ? "hl" : ""}>
               <td>{r.rev_no}{r.id === e.current_revision_id ? " (current)" : ""}</td>
-              <td>{new Date(r.created_at).toLocaleString()}</td>
+              <td>{dayTime(r.created_at)}</td>
               <td>{r.source}</td>
               <td>{(one(r.author) as any)?.full_name ?? "–"}</td>
               <td>{r.change_note ?? ""}</td>
-              <td>{r.reviewed_at ? `${new Date(r.reviewed_at).toLocaleDateString()} · ${(one(r.reviewer) as any)?.full_name ?? ""}` : "–"}</td>
+              <td>{r.reviewed_at ? `${day(r.reviewed_at)} · ${(one(r.reviewer) as any)?.full_name ?? ""}` : "–"}</td>
               <td>
                 <Link href={`?a=${r.rev_no}&b=${B?.rev_no ?? r.rev_no}`}>as old</Link>{" · "}
                 <Link href={`?a=${A?.rev_no ?? r.rev_no}&b=${r.rev_no}`}>as new</Link>

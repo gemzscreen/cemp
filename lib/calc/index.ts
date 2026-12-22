@@ -2,7 +2,7 @@
 // Equations follow NSCP 2015 Vol. 1 Chapter 4 (= ACI 318-14 numbering with a "4" prefix).
 // Every calc returns step-by-step substitutions so results can be hand-checked.
 
-import { type Calc, type Inputs, n, r, ES, barArea, beta1, phiFlexure } from "./core";
+import { type Calc, type Inputs, n, r, ES, barArea, beta1, phiFlexure, flexure } from "./core";
 import { STEEL_CALCS } from "./steel";
 import { CM_CALCS } from "./cm";
 import { QAQC_CALCS } from "./qaqc";
@@ -125,11 +125,9 @@ const beamAnalysis: Calc = {
     const b = n(i.b), d = n(i.d), nb = n(i.nbars), db = n(i.db), fc = n(i.fc), fy = n(i.fy);
     const As = nb * barArea(db);
     const b1 = beta1(fc);
-    const a = (As * fy) / (0.85 * fc * b);
-    const c = a / b1;
-    const et = (0.003 * (d - c)) / c;
+    const sec = flexure(As, b, d, fc, fy), { a, c, et } = sec;
     const phi = phiFlexure(et, fy);
-    const Mn = (As * fy * (d - a / 2)) / 1e6;
+    const Mn = sec.Mn / 1e6;
     const asmin = Math.max((0.25 * Math.sqrt(fc)) / fy, 1.4 / fy) * b * d;
     return {
       results: [
@@ -143,16 +141,22 @@ const beamAnalysis: Calc = {
       ],
       checks: [
         { label: "Tension-controlled (εt ≥ 0.005)", ok: et >= 0.005, detail: `εt = ${r(et, 5)}` },
+        ...(sec.yields ? [] : [{ label: "Tension steel yields", ok: false, detail: `It doesn't: fs = ${r(sec.fs, 0)} MPa, below fy = ${fy} MPa, so Mn uses fs from strain compatibility` }]),
         { label: "Beam εt ≥ 0.004 (409.3.3)", ok: et >= 0.004, detail: et >= 0.004 ? "OK" : "Section over-reinforced for a beam" },
         { label: "As ≥ As,min", ok: As >= asmin, detail: `As,min = max(0.25√f'c/fy, 1.4/fy)·b·d = ${r(asmin, 1)} mm²` },
       ],
       steps: [
         `As = ${nb} × π(${db})²/4 = ${r(As, 1)} mm²`,
         `β1 = ${r(b1, 3)}`,
-        `a = As·fy / (0.85·f'c·b) = ${r(As, 1)} × ${fy} / (0.85 × ${fc} × ${b}) = ${r(a, 2)} mm`,
-        `c = a/β1 = ${r(c, 2)} mm`,
+        ...(sec.yields ? [
+          `a = As·fy / (0.85·f'c·b) = ${r(As, 1)} × ${fy} / (0.85 × ${fc} × ${b}) = ${r(a, 2)} mm`,
+          `c = a/β1 = ${r(c, 2)} mm`,
+        ] : [
+          `Steel at fy would need εt ≥ fy/Es = ${r(fy / ES, 5)}, which this section doesn't reach, so solve 0.85f'c·b·β1·c² + 600As·c − 600As·d = 0`,
+          `c = ${r(c, 2)} mm; a = β1·c = ${r(a, 2)} mm`,
+        ]),
         `εt = 0.003 (d − c)/c = 0.003 × (${d} − ${r(c, 2)}) / ${r(c, 2)} = ${r(et, 5)} → φ = ${r(phi, 3)}`,
-        `Mn = As·fy·(d − a/2) = ${r(As, 1)} × ${fy} × (${d} − ${r(a / 2, 2)}) = ${r(Mn, 2)} kN·m`,
+        `Mn = As·${sec.yields ? "fy" : "fs"}·(d − a/2) = ${r(As, 1)} × ${sec.yields ? fy : r(sec.fs, 1)} × (${d} − ${r(a / 2, 2)}) = ${r(Mn, 2)} kN·m`,
         `φMn = ${r(phi, 3)} × ${r(Mn, 2)} = ${r(phi * Mn, 2)} kN·m`,
       ],
     };
@@ -188,9 +192,10 @@ const beamDesign: Calc = {
     const As = Math.max(asreq, asmin);
     const nb = Math.ceil(As / barArea(db));
     const AsP = nb * barArea(db);
-    const a = (AsP * fy) / (0.85 * fc * b), c = a / beta1(fc), et = (0.003 * (d - c)) / c;
+    const sec = flexure(AsP, b, d, fc, fy), { a, c, et } = sec;
     const phiP = phiFlexure(et, fy);
-    const phiMn = (phiP * AsP * fy * (d - a / 2)) / 1e6;
+    const phiMn = (phiP * sec.Mn) / 1e6;
+    const need = 2 * (40 + 10) + nb * db + (nb - 1) * Math.max(25, db); // 40 mm cover + 10 mm stirrup each side, clear gap max(25, db) (425.2.1)
     return {
       results: [
         { label: "Required As", value: r(As, 1), unit: "mm²", main: true },
@@ -202,7 +207,7 @@ const beamDesign: Calc = {
         { label: "φMn ≥ Mu", ok: phiMn >= mu, detail: `${r(phiMn, 1)} vs ${mu} kN·m` },
         { label: "Tension-controlled (εt ≥ 0.005)", ok: et >= 0.005, detail: `εt = ${r(et, 5)} with bars provided` },
         { label: "As,min governs?", ok: true, detail: asreq >= asmin ? "No: strength governs" : `Yes: As,min = ${r(asmin, 1)} mm²` },
-        { label: "Bars fit in width", ok: true, detail: "Check clear spacing with the spacing card / detailing" },
+        { label: "Bars fit in one layer", ok: need <= b, detail: `${nb} bars need about ${r(need, 0)} mm (40 mm cover, 10 mm stirrups, clear gap the larger of 25 mm and db); b = ${b} mm${need <= b ? "" : ": use bigger bars, two layers (d gets smaller) or a wider beam"}` },
       ],
       steps: [
         `Rn = Mu/(φ b d²) = ${mu}×10⁶ / (0.9 × ${b} × ${d}²) = ${r(Rn, 4)} MPa`,

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { CALCS, type Inputs } from "@/lib/calc";
+import { CALCS, runCalc, type Inputs } from "@/lib/calc";
 
 export type EstItem = { id: string; calcKey: string; label: string; inputs: Inputs; materials: { key: string; name: string; unit: string; qty: number }[]; addedAt: string; updatedAt?: string };
 export type AddResult = { ok?: boolean; error?: string; projectId?: string; projectName?: string };
@@ -14,8 +14,9 @@ function compute(calcKey: string, inputs: Inputs) {
   const c = CALCS[calcKey];
   if (!c || !calcKey.startsWith("est-")) throw new Error("Unknown estimating calculator");
   const clean: Inputs = {};
-  for (const f of c.fields) clean[f.key] = f.type === "number" ? Number(inputs[f.key] ?? f.default) : String(inputs[f.key] ?? f.default).slice(0, 5000);
-  const out = c.compute(clean);
+  for (const f of c.fields) clean[f.key] = f.type === "number" ? (String(inputs[f.key] ?? f.default).trim() === "" ? NaN : Number(inputs[f.key] ?? f.default)) : String(inputs[f.key] ?? f.default).slice(0, 5000);
+  const { out, problem } = runCalc(c, clean);
+  if (!out) throw new Error(problem);
   return { clean, materials: out.materials ?? [] };
 }
 
@@ -80,7 +81,7 @@ export async function updateProject(formData: FormData) {
   const id = String(formData.get("id"));
   const supabase = await createClient();
   const prices: Record<string, number> = {};
-  for (const [k, v] of formData.entries()) if (k.startsWith("price:") && String(v).trim() !== "" && Number.isFinite(Number(v))) prices[k.slice(6)] = Number(v);
+  for (const [k, v] of formData.entries()) if (k.startsWith("price:") && String(v).trim() !== "" && Number.isFinite(Number(v)) && Number(v) >= 0) prices[k.slice(6)] = Number(v);
   const { error } = await supabase.from("estimate_projects").update({
     name: String(formData.get("name") ?? "").trim().slice(0, 120) || "Untitled",
     client: String(formData.get("client") ?? "").trim() || null, location: String(formData.get("location") ?? "").trim() || null, prices,
@@ -92,16 +93,19 @@ export async function updateProject(formData: FormData) {
 export async function removeItem(formData: FormData) {
   const id = String(formData.get("id")), itemId = String(formData.get("item"));
   const supabase = await createClient();
-  const { data } = await supabase.from("estimate_projects").select("items").eq("id", id).single();
-  await supabase.from("estimate_projects").update({ items: ((data?.items as EstItem[]) ?? []).filter((x) => x.id !== itemId) }).eq("id", id);
+  // v3.25.0: a failed read used to look like an empty project, and the save then wiped every item
+  const { data, error: re } = await supabase.from("estimate_projects").select("items").eq("id", id).single();
+  if (re || !data) redirect(`/estimate/projects/${id}?err=${encodeURIComponent("Couldn't read the project, so nothing was removed. Try again.")}`);
+  const { error } = await supabase.from("estimate_projects").update({ items: ((data!.items as EstItem[]) ?? []).filter((x) => x.id !== itemId) }).eq("id", id);
   revalidatePath(`/estimate/projects/${id}`);
-  redirect(`/estimate/projects/${id}`);
+  redirect(`/estimate/projects/${id}${error ? `?err=${encodeURIComponent(error.message)}` : ""}`);
 }
 
 export async function deleteProject(formData: FormData) {
   const id = String(formData.get("id"));
   const supabase = await createClient();
-  await supabase.from("estimate_projects").delete().eq("id", id);
+  const { error } = await supabase.from("estimate_projects").delete().eq("id", id);
+  if (error) redirect(`/estimate/projects/${id}?err=${encodeURIComponent(error.message)}`);
   revalidatePath("/estimate/projects");
   redirect("/estimate/projects?ok=deleted");
 }

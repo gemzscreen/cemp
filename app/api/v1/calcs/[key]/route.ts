@@ -1,4 +1,4 @@
-import { CALCS, defaults, type Inputs } from "@/lib/calc";
+import { CALCS, defaults, runCalc, type Inputs } from "@/lib/calc";
 import { toCsv } from "@/lib/export";
 import { fail, json, preflight, requireKey, cors } from "@/lib/api";
 
@@ -39,8 +39,8 @@ export async function POST(req: Request, { params }: Ctx) {
       inputs[f.key] = String(v);
     } else inputs[f.key] = String(v).slice(0, 20000);
   }
-  let output;
-  try { output = c.compute(inputs); } catch { return fail(req, 422, "Calculation failed for these inputs"); }
+  const { out: output, problem } = runCalc(c, inputs);
+  if (!output) return fail(req, 422, problem);
   if (new URL(req.url).searchParams.get("format") === "csv") {
     return new Response(toCsv(c, inputs, output, { source: "CEMP API v1" }), { headers: {
       "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${c.key}.csv"`, "cache-control": "no-store", ...cors(req) } });

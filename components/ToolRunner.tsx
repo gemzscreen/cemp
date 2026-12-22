@@ -1,6 +1,6 @@
 "use client";
 import { Fragment, useMemo, useState } from "react";
-import { CALCS, defaults, type Inputs } from "@/lib/calc";
+import { CALCS, defaults, runCalc, type Inputs } from "@/lib/calc";
 import { toCsv } from "@/lib/export";
 
 type HandCheck = { inputs: Inputs; results: { label: string; value: number | string; unit?: string }[]; verified_by?: string; note?: string };
@@ -8,13 +8,7 @@ type HandCheck = { inputs: Inputs; results: { label: string; value: number | str
 export default function ToolRunner({ calcKey, handCheck }: { calcKey: string; handCheck?: HandCheck | null }) {
   const calc = CALCS[calcKey];
   const [vals, setVals] = useState<Inputs>(() => (calc ? defaults(calc) : {}));
-  const out = useMemo(() => {
-    if (!calc) return null;
-    try {
-      const bad = calc.fields.some((f) => f.type === "number" && !Number.isFinite(Number(vals[f.key])));
-      return bad ? null : calc.compute(vals);
-    } catch { return null; }
-  }, [calc, vals]);
+  const { out, problem } = useMemo(() => (calc ? runCalc(calc, vals) : { out: null, problem: null }), [calc, vals]);
   if (!calc) return <div className="msg err">Unknown calculator: {calcKey}</div>;
 
   return (
@@ -87,7 +81,7 @@ export default function ToolRunner({ calcKey, handCheck }: { calcKey: string; ha
             <ol className="steps">{out.steps.map((s, i) => <li key={i}><code>{s}</code></li>)}</ol>
           </details>
         </>
-      ) : <div className="msg err">Enter valid numbers in all fields.</div>}
+      ) : <div className="msg err">{problem}</div>}
 
       {handCheck && (
         <details className="panel no-print">
