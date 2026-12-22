@@ -10,6 +10,7 @@ import { SAFETY_CALCS } from "./safety";
 import { HGE_CALCS } from "./hge";
 import { ESTIMATE_CALCS } from "./estimate";
 import { ESTIMATE_CALCS_2 } from "./estimate2";
+import { PLUMBING_CALCS } from "./plumbing";
 export * from "./core";
 
 const LAMBDA = { type: "select" as const, key: "lambda", label: "Concrete type (λ)", default: "1",
@@ -312,7 +313,7 @@ const columnAxial: Calc = {
 };
 
 export const CALCS: Record<string, Calc> = Object.fromEntries(
-  [devLength, hookLength, beamAnalysis, beamDesign, oneWaySlab, columnAxial, ...STEEL_CALCS, ...CM_CALCS, ...QAQC_CALCS, ...SAFETY_CALCS, ...HGE_CALCS, ...ESTIMATE_CALCS, ...ESTIMATE_CALCS_2].map((c) => [c.key, c]),
+  [devLength, hookLength, beamAnalysis, beamDesign, oneWaySlab, columnAxial, ...STEEL_CALCS, ...CM_CALCS, ...QAQC_CALCS, ...SAFETY_CALCS, ...HGE_CALCS, ...ESTIMATE_CALCS, ...ESTIMATE_CALCS_2, ...PLUMBING_CALCS].map((c) => [c.key, c]),
 );
 
 export function defaults(c: Calc): Inputs {

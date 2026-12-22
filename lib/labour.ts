@@ -29,6 +29,8 @@ const PRESETS: Record<string, Preset & { from: string | ((i: Inputs) => number) 
   "est-ceiling": { from: (i) => val(i.L) * val(i.W) * Math.max(1, val(i.count)), measure: "Ceiling", unit: "m²", output: 10, crew: { carpenter: 1, helper: 1 }, basis: "metal framing, boards, joints" },
   "est-waterproof": { from: "Area incl. upturns", measure: "Waterproofing", unit: "m²", output: 15, crew: { mason: 1, helper: 1 }, basis: "prep, two coats, corner tape" },
   "est-gutter": { from: (i) => val(i.eave), measure: "Gutter", unit: "m", output: 15, crew: { carpenter: 1, helper: 1 }, basis: "brackets, gutters, downspouts" },
+  "est-sanitary": { from: (i) => ["wc", "lav", "shower", "tub", "sink", "washer", "fd", "ltub"].reduce((a, k) => a + val(i[`g_${k}`]) + (val(i.nUp) > 0 ? val(i[`u_${k}`]) : 0), 0), measure: "Fixture drains", unit: "fixtures", output: 3, crew: { plumber: 1, helper: 1 }, basis: "uPVC drain rough-in: traps, branches, stack and building drain" },
+  "est-water-line": { from: (i) => ["wc", "lav", "shower", "tub", "sink", "washer", "lsink", "hb"].reduce((a, k) => a + val(i[k]), 0), measure: "Water outlets", unit: "outlets", output: 4, crew: { plumber: 1, helper: 1 }, basis: "PPR rough-in: building supply, mains, fixture branches, test" },
 };
 
 /** Preset and work quantity for an item (null if the calculator has no preset). */

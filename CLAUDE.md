@@ -183,6 +183,10 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - UI `components/SpliceZone.tsx` on `/games/splice?l=N`; runs via `recordRun(run, "splice")`, cost = ₱.
 - New worked problems: `calcProblem` (from the calculators) or `handProblem` (by hand) in `content/problem.ts`. Every hand-worked number goes into `scripts/learn-check.py` (v3.27.0) or `scripts/learn-check-3-30.py` (v3.30.0 and its scroll cards); both must print ALL PASS.
 
+## Plumbing estimators (v3.31.0)
+- `lib/calc/plumbing.ts`: `est-sanitary` (DFU → branch, stack, building drain; uPVC BOM) and `est-water-line` (WSFU, pressure, run → supply, main, fixture branches; PPR BOM). They import the Pipe Puzzle tables; never copy the tables. Upper-floor counts are the total of all upper floors on one stack (conservative: one branch per floor sized for all of them). Vents are not sized.
+- Any change to it or to the Pipe Puzzle tables: `npx tsx scripts/plumbing-dump.ts | python3 scripts/plumbing-check.py` must print ALL PASS (the Python tables are typed separately: change both).
+
 ## Dashboard and sidebar (v3.29.0)
 - Money on the dashboard comes only from `summarise()` in `lib/dashboard.ts` (→ `buildQuote`). Never add currencies together; use `byCurrency()`.
 - Dashboard classes start with `ds-`, sidebar classes with `sd-`. Cost colours `--c-mat … --c-vat` are a checked colour-blind-safe set, light and Night: keep their order and don't use them for other meanings.
