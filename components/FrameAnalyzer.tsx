@@ -574,6 +574,11 @@ export default function FrameAnalyzer({ start = "portal-sway", startView = "M", 
                 caption={result.ok ? (note) => prefix + note + suffix : undefined} />
               {!result.ok && <div className="tb-hint"><span className="sa-err">{result.reason}</span></div>}
             </div>
+            {/* v3.26.0: on phones the results are one tap below the drawing; from 861 px the toolbar's Results group does this */}
+            <div className="sa-viewbar" role="group" aria-label="Results on the drawing">
+              {([["M", "Moment"], ["V", "Shear"], ["N", "Axial"], ["defl", "Shape"]] as [View, string][]).map(([v, label]) => (
+                <button key={v} type="button" aria-pressed={shownView === v} disabled={!ok || (!!env && v === "defl")} onClick={() => setView(shownView === v ? "model" : v)}>{label}</button>))}
+            </div>
           </>)}
           <div className="sa-status" aria-live="polite">
             <span>model: {model.nodes.length} nodes, {model.members.length} members, {model.supports.length} supports, {model.loads.length + model.mloads.length} loads</span>

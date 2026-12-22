@@ -39,3 +39,28 @@ export async function bulkAction(formData: FormData) {
   const msg = `${ok} done${failed.length ? ` · ${failed.length} failed: ${failed.join(" | ")}` : ""}`;
   redirect(`${back}${sep}${failed.length ? "err" : "ok"}=${encodeURIComponent(msg)}`);
 }
+
+/** v3.26.0 guided review: one entry per press, then on to the next. Every approval still passes the DB publish_gate. */
+export async function guidedAction(formData: FormData) {
+  const slug = String(formData.get("slug") ?? ""), next = String(formData.get("next") ?? ""), action = String(formData.get("action") ?? "");
+  const module = String(formData.get("module") ?? "");
+  const go = (q: Record<string, string>): never => redirect(`/admin/review/guided?${new URLSearchParams(Object.entries({ ...q, module }).filter(([, v]) => v)).toString()}`);
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: me } = await supabase.from("profiles").select("role").eq("id", user?.id ?? "").maybeSingle();
+  if (!user || me?.role !== "admin") go({ at: slug, err: "Only the admin approves entries" });
+  const { data: e } = await supabase.from("entries").select("id,status,current_revision_id").eq("slug", slug).maybeSingle();
+  if (!e) return go({ err: "That entry no longer exists" });
+  if (action === "approve") {
+    if (e.status !== "review") return go({ at: next, err: "That entry was already handled" });
+    if (!e.current_revision_id) return go({ at: slug, err: "This entry has no content to approve" });
+    const { error: r } = await supabase.from("entry_revisions").update({ reviewed_by: user!.id, reviewed_at: new Date().toISOString() }).eq("id", e.current_revision_id);
+    if (r) return go({ at: slug, err: r.message });
+  }
+  const status = action === "approve" ? "published" : action === "draft" ? "draft" : action === "undo" ? "review" : null;
+  if (!status) return go({ at: slug });
+  const { data: changed, error } = await supabase.from("entries").update({ status }).eq("id", e.id).select("id");
+  if (error || !changed?.length) return go({ at: slug, err: error?.message.replace(/^Cannot publish: /, "Can't publish: ") ?? "Nothing was changed" });
+  revalidatePath("/", "layout");
+  return action === "undo" ? go({ at: slug, undone: "1" }) : go({ at: next, ...(action === "approve" ? { done: slug } : { back: slug }) });
+}

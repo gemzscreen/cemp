@@ -45,8 +45,8 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 
 ## Profile & layout (v1.1.1)
 - `profiles.avatar` (data URL, ≤200 kB, resized client-side to 192 px) and `profiles.job_title`; users edit their own row on `/account`; role and e-mail stay admin-only (trigger).
-- Header = QS CRM style "Welcome, <first name>" + avatar + role chip; footer = live clock (`components/Clock.tsx`) + version. Names via `displayName()` in `lib/auth.ts`.
-- Mobile breakpoint 860 px: `HeaderNav` hamburger, `TopicNav` collapsible sidebar. Never put `overflow` on `.nav` (it clips the dropdowns).
+- Header (since v3.26.0) = page name, search and the avatar menu; footer = live clock (`components/Clock.tsx`) + version. Names via `displayName()` in `lib/auth.ts`.
+- Mobile breakpoint 860 px: `SideNav` becomes the bottom tab bar, `TopicNav` a collapsible sidebar.
 
 ## Standards side by side (v1.2.0)
 - Batch field `standards: [{ slug, ph?, bn?, intl? }]` → table `entry_standards` (entry_id + std). Not part of the revision body, so in-app edits don't touch it; sync upserts it every time.
@@ -175,6 +175,13 @@ first account = admin (Gemz). Others viewer by default; editor promoted via SQL.
 - DUPA view `components/DupaTable.tsx`; Excel DUPA sheet in `lib/quote-xlsx.ts` (Cost build-up columns J equip, K tools, L direct, M before VAT, N VAT, O amount).
 - Ceilings `MARKUP_CEILINGS` / `ceilingCheck` in `lib/costing.ts` are indicative (DPWH DO 29 s.2011): warn only, keep the verify note. Search for the current DPWH order before changing them.
 - Any change to `lib/costing.ts` or the workbook: `npx tsx scripts/costing-check.ts && python3 scripts/costing-check.py` must print ALL PASS.
+
+## New look (v3.26.0)
+- Navigation = `components/SideNav.tsx` (`TABS`, each with the paths it covers). A new top-level route must be added to a tab's `match` and, if it has its own name, to `PageName`. New look-up or play pages are linked from `/library`, settings and admin pages from `/more`; don't add menus to the top bar.
+- Phones (≤ 860 px) have a fixed tab bar: anything `position: sticky; bottom` needs `bottom: calc(72px + env(safe-area-inset-bottom, 0px))` there.
+- No offset shadows or patterned page backgrounds. Main action = `.btn.gold`, one per panel. List rows = `.mrow`, counts = `.mcount`.
+- `components/FormNudge.tsx` (app layout) works around a React delay after server actions that redirect. Keep it until a React or Next upgrade is shown not to need it.
+- Guided review: `guidedAction` in `app/(app)/admin/review/actions.ts` (admin only, one entry per press, DB gate still decides).
 
 ## Audit fixes (v3.25.0)
 - Run calculators through `runCalc(calc, vals)` (`lib/calc/core.ts`), never `calc.compute` directly, wherever a person or the API supplies the inputs. No calculator accepts negatives; a field that needs them must first change `runCalc`. Any change to it or to `flexure`: `npx tsx scripts/calc-guard-check.ts` must print ALL PASS.
