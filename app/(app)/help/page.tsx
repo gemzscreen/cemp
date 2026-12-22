@@ -34,7 +34,7 @@ export default function Help() {
         <ul>
           <li><strong>Modules:</strong> Codes (clause index), Tools (calculators and checklists), Conversions (units and reference tables), Practices (site cards with safe/avoid zones and diagrams), Education (CELE outlines, flashcards, worked problems, PH ↔ global comparisons).</li>
           <li><strong>Finding things:</strong> Tools, Practices, Codes and Conversions share one numbered topic tree (Concrete, Masonry, Steel, Lumber, Earthworks, Water &amp; sanitary, Safety, Quality, Estimating, Review). Use the sidebar or the filter box on each page.</li>
-          <li><strong>Account menu</strong> (your initial, top right): Saved, My estimates, <Link href="/account">Change password</Link>, Help, Sign out.</li>
+          <li><strong>Getting around:</strong> Home, Estimate, Analyse, Library and More are along the bottom on a phone and on the left on a computer. Settings, the Night / Light switch, your projects, admin pages and sign out are under <Link href="/more">More</Link>.</li>
           <li><strong>Search</strong> (box in the header) covers entry titles, summaries, card text, code clauses and calculator names.</li>
           <li><strong>Tools:</strong> change any input and results update live. <em>Reset to example</em> restores the hand-check inputs. <em>Print / save as PDF</em> gives a clean printout; <em>Download CSV (Excel)</em> saves inputs, results, checks and steps.</li>
           <li><strong>Checklists</strong> (pre-pour, rebar, formwork, steel, scaffold, excavation, daily safety walk) start as “Not checked”. A form is accepted only when nothing fails and nothing is left unchecked. Print it for signatures.</li>
@@ -52,7 +52,7 @@ export default function Help() {
           <li>Write a change note and <strong>Save as new revision</strong>. Nothing is overwritten; a published entry goes back to review until the admin re-publishes it.</li>
           <li><strong>History</strong> lists every revision with author and change note; compare any two (green = added, red = removed) or restore an old one.</li>
           <li>New practice, code or education entries: <Link href="/entry/new">New entry</Link> creates a draft. Calculators are added in code (<code>lib/calc</code>), not in the app.</li>
-          <li>When a draft is ready, send it to review from the <Link href="/admin/review">review queue</Link>.</li>
+          <li>When a draft is ready, send it to review from the <Link href="/admin/review">review list</Link>.</li>
         </ol>
       </section>
 
@@ -61,7 +61,7 @@ export default function Help() {
         <ul>
           <li><strong>Content batches</strong> live in the repo (<code>content/batches</code>). Admin → <em>Sync content</em> loads a batch as review drafts, in version order. Entries you edited in the app are kept and listed in the sync log.</li>
           <li><strong>Archive or delete:</strong> on an entry, Admin → <em>Archive</em> hides it (restorable from “Archived entries” in the sidebar); <em>Delete permanently</em> (type DELETE) removes it with its revisions, and content sync will not bring it back.</li>
-          <li><strong>Publishing:</strong> review each entry against your code copy, then publish (one by one, or in bulk from the review queue). The database refuses entries without a clause reference (practice/code) or a hand-check (tools).</li>
+          <li><strong>Publishing:</strong> review each entry against your code copy, then publish. The <Link href="/admin/review/guided">guided review</Link> takes you through them one at a time; the review list can publish several at once. The database refuses entries without a clause reference (practice/code) or a hand-check (tools).</li>
           <li><strong><Link href="/admin/audit">Content audit &amp; release gate</Link></strong>: blockers (unsynced batches, unpublished entries, missing refs/hand-checks, hand-check drift, problems linking to unpublished tools) and warnings (verify flags, in-app edits not yet copied to the repo).</li>
           <li><strong>API keys</strong> for darkwizscroll / DARKWIZ CT: Admin → Integration API keys; docs at <Link href="/api-docs">API docs</Link>. Only published content is served.</li>
           <li><strong>Users:</strong> sign-ups are off; invite users from Supabase Auth. An invited user can also use <em>Continue with Google</em> with the invited email (once Google is set up; see CLAUDE.md); a Google account with no invite is refused. New users are viewers; promote an editor with SQL (<code>update public.profiles set role = &apos;editor&apos; where email = …</code>).</li>

@@ -35,8 +35,8 @@ export default async function ReviewQueue({ searchParams }: { searchParams: Prom
   return (
     <>
       <p className="sub" style={{ marginBottom: ".5rem" }}><Link href="/admin">← Admin</Link></p>
-      <h1>Review queue</h1>
-      <p className="sub">Open an entry, compare it with your code copy (History shows what changed), then publish. Bulk publish still runs every entry through the publish gate.</p>
+      <h1>Review list</h1>
+      <p className="sub"><Link href="/admin/review/guided"><b>Start the guided review</b></Link> to go through entries one at a time with the code reference beside them. Here you can filter and publish several at once. Bulk publish still runs every entry through the publish gate.</p>
       {sp.ok && <div className="msg ok" style={{ marginBottom: "1rem" }}>{sp.ok}</div>}
       {sp.err && <div className="msg err" style={{ marginBottom: "1rem" }}>{sp.err}</div>}
 

@@ -3,6 +3,12 @@
 const PATHS: Record<string, React.ReactNode> = {
   // dashboard: 2 × 2 tiles, one tall
   dashboard: <><rect x="3" y="3" width="7.5" height="10" rx="1.6" /><rect x="13.5" y="3" width="7.5" height="6" rx="1.6" /><rect x="13.5" y="12" width="7.5" height="9" rx="1.6" /><rect x="3" y="16" width="7.5" height="5" rx="1.6" /></>,
+  // v3.26.0, main navigation
+  home: <><path d="M3.5 11 12 4l8.5 7" /><path d="M5.5 9.5V20h13V9.5" /><path d="M10 20v-5.5h4V20" /></>,
+  estimate: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8.5 7h7M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15v2.5M8.5 18h3.5" /></>,
+  analyse: <><path d="M5 20V6.5h14V20" /><path d="M3 20h4M17 20h4" /><path d="M5 6.5c3 5 11 5 14 0" /></>,
+  more: <><path d="M4 7h16M4 12h16M4 17h16" /></>,
+  search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></>,
   // learn: open book
   learn: <><path d="M12 6.5C10.2 5 7.4 4.5 3.5 4.8v13.4c3.9-.3 6.7.2 8.5 1.8 1.8-1.6 4.6-2.1 8.5-1.8V4.8C16.6 4.5 13.8 5 12 6.5Z" /><path d="M12 6.5V20" /></>,
   // games: game pad

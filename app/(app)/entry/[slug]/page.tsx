@@ -123,6 +123,7 @@ export default async function EntryPage({
       {isAdmin && (
         <div className="panel admin-bar">
           <strong>Admin</strong>
+          {entry.status === "review" && <Link href={`/admin/review/guided?at=${entry.slug}`} className="btn ghost" style={{ width: "auto", marginTop: 0 }}>Continue guided review</Link>}
           {entry.status !== "published" ? (
             <form action={reviewAndPublish}>
               <input type="hidden" name="slug" value={entry.slug} />

@@ -20,6 +20,7 @@ export default function BomTable({ groups, combined, prices: initial, projectId,
   const total = sub.reduce((a, b) => a + b, 0);
   const keys = combined.map((b) => b.key);
   const priced = keys.filter((k) => num(k) != null).length;
+  const dirty = keys.some((k) => num(k) !== (initial[k] ?? null));
   const set = (k: string, v: string) => setPrices((p) => ({ ...p, [k]: v }));
 
   if (!groups.length) return <p className="fine">No items yet. <Link href="/estimate">Open a calculator</Link> and use “Add to BOM”.</p>;
@@ -39,10 +40,10 @@ export default function BomTable({ groups, combined, prices: initial, projectId,
             {g.lines.map((l, li) => {
               const pr = num(l.key);
               return (
-                <tr key={l.key}>
-                  <td className="fine">{g.no}.{li + 1}</td><td>{l.name}</td><td className="num">{l.show.toLocaleString("en-US")}</td><td>{l.unit}</td>
-                  <td className="num"><input className="price" name={`price:${l.key}`} value={prices[l.key] ?? ""} onChange={(e) => set(l.key, e.target.value)} inputMode="decimal" placeholder="0.00" aria-label={`Unit price of ${l.name}`} /></td>
-                  <td className="num">{pr != null ? peso(pr * l.show) : "–"}</td>
+                <tr key={l.key} className="bom-line">
+                  <td className="fine b-no">{g.no}.{li + 1}</td><td className="b-name">{l.name}</td><td className="num b-qty">{l.show.toLocaleString("en-US")}</td><td className="b-unit">{l.unit}</td>
+                  <td className="num b-price"><input className="price" name={`price:${l.key}`} value={prices[l.key] ?? ""} onChange={(e) => set(l.key, e.target.value)} inputMode="decimal" placeholder="0.00" aria-label={`Unit price of ${l.name}`} /></td>
+                  <td className="num b-amt">{pr != null ? peso(pr * l.show) : "–"}</td>
                 </tr>
               );
             })}
@@ -53,6 +54,12 @@ export default function BomTable({ groups, combined, prices: initial, projectId,
           <tr className="hl"><td /><td><strong>Total materials</strong></td><td /><td /><td className="fine num">{priced}/{keys.length} priced</td><td className="num"><strong>{peso(total)}</strong></td></tr>
         </tbody>
       </table></div>
+
+      {/* v3.26.0, phones: the total and the next step stay in view. Unsaved prices are saved first, so none are lost by leaving the page. */}
+      <div className="bom-bar no-print">
+        <span><small>{priced} of {keys.length} priced</small><b>{peso(total)}</b></span>
+        {dirty ? <button className="btn gold">Save prices</button> : <Link className="btn gold" href={`/estimate/projects/${projectId}/quote`}>Quotation</Link>}
+      </div>
 
       <details className="bom-combined">
         <summary><strong>Combined by material</strong> <span className="fine">(purchase list across all items)</span></summary>

@@ -2,6 +2,16 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.26.0: new look and guided review (2026-12-22)
+
+- **Navigation**: `components/SideNav.tsx`, five places (Home, Estimate, Analyse, Library, More): a tab bar along the bottom on phones, a 92 px rail on the left from 861 px. It replaces the top menu bar and hamburger (`HeaderNav` removed). `/library` holds the modules, darkwizscroll, Games and the topic tree; `/more` holds settings, records, admin and the display switch.
+- **Home** opens with the last project (materials priced so far), a To do list (reviews, releases to sync, projects without a quotation, Brunei panels) and ways to start. The release note is one line that can be closed.
+- **Guided review** `/admin/review/guided`: one waiting entry at a time with the clause summaries beside it. Approve and next, Edit, Back to draft, Previous, Skip, and Undo after an approval. Approvals go through the same database publish gate as before.
+- **Projects on phones**: the bill of materials is one row per material; the total and the next step stay above the tabs ("Save prices" while there are unsaved prices, otherwise "Quotation").
+- **Structural Analysis on phones**: example, drawing and result buttons first, then the toolbar, the model name and the model data.
+- **Faster after a button press**: a page could wait up to 15 seconds before it showed the result of an approval (React had the new page ready but did not draw it). `components/FormNudge.tsx` in the app layout makes it draw at once, for every form.
+- Offset shadows and the grid background are gone; the page ground is a cool light grey.
+
 ## v3.25.0: audit fixes: Night mode, calculators, dates (2026-12-22)
 
 From an audit that opened every page in a real browser (computer and 375 px phone, light and Night) on a local copy of the database.
