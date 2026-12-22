@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getMe } from "@/lib/auth";
 import { LEVELS } from "@/lib/truss/levels";
 import { GAMES } from "@/lib/games";
+import { gameStars } from "@/lib/game-stars";
 import { CPM_LEVELS } from "@/lib/cpm/levels";
 import { BEAM_LEVELS, budgetOf } from "@/lib/beam";
 import { QTY_LEVELS } from "@/lib/qty";
@@ -32,7 +33,7 @@ export default async function GamesPage() {
   const beamTotal = beamData.reduce((s, b) => s + (b.stars as number), 0);
   const total = data.reduce((s, b) => s + (b.stars as number), 0);
   const cpmTotal = cpmData.reduce((s, b) => s + (b.stars as number), 0);
-  const starsOf = (slug: string) => (slug === "truss" ? `${total} / ${LEVELS.length * 3}` : slug === "cpm" ? `${cpmTotal} / ${CPM_LEVELS.length * 3}` : slug === "beam" ? `${beamTotal} / ${BEAM_LEVELS.length * 3}` : slug === "qty" ? `${qtyTotal} / ${QTY_LEVELS.length * 3}` : slug === "hazard" ? `${hzTotal} / ${SCENES.length * 3}` : slug === "pipe" ? `${ppTotal} / ${(PIPE_LEVELS.length + SUPPLY_LEVELS.length) * 3}` : slug === "splice" ? `${szTotal} / ${SPLICE_LEVELS.length * 3}` : "–");
+  const stars = gameStars(all);
   return (
     <div>
       <div className="lib-head">
@@ -50,7 +51,7 @@ export default async function GamesPage() {
               <span className="g-name">{g.name}</span>
               <span className="g-blurb">{g.blurb}</span>
               <span className="g-foot">
-                {g.live ? <><span>★ {starsOf(g.slug)}</span><span className="g-play">Play →</span></> : <span className="g-soon">Coming soon</span>}
+                {g.live ? <><span>★ {stars(g.slug).got} / {stars(g.slug).max}</span><span className="g-play">Play →</span></> : <span className="g-soon">Coming soon</span>}
               </span>
             </>
           );

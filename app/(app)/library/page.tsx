@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getMe } from "@/lib/auth";
 import { MODULES } from "@/lib/modules";
 import { CATEGORIES } from "@/lib/taxonomy";
+import { ESTIMATOR_META } from "@/lib/calc/estimate";
 import { GAMES } from "@/lib/games";
 import NavIcon from "@/components/NavIcon";
 
@@ -27,6 +28,8 @@ export default async function LibraryPage() {
             <span className="icon">{m.icon}</span><span className="name">{m.name}</span><span className="blurb">{m.blurb}</span><span className="meta"><span>{meta[m.kind]}</span></span>
           </Link>
         ))}
+        <Link href="/analysis" className="tile"><span className="icon"><NavIcon name="analyse" size={22} /></span><span className="name">Structural Analysis</span><span className="blurb">Draw a 2D or 3D frame: reactions, shear, moment, deflection and code checks.</span><span className="meta"><span>2D and 3D</span></span></Link>
+        <Link href="/estimate" className="tile"><span className="icon"><NavIcon name="estimate" size={22} /></span><span className="name">Estimate</span><span className="blurb">Quantity calculators, projects and quotations.</span><span className="meta"><span>{ESTIMATOR_META.length} calculators</span></span></Link>
         <a href="/scroll" className="tile scroll">
           <span className="icon"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden><rect width="32" height="32" rx="7" fill="#ffcf1f" /><path d="M8 7H24V11H18V21H24V25H8V21H14V11H8Z" fill="#0a1524" /></svg></span>
           <span className="name">darkwiz<b>scroll</b></span><span className="blurb">Site knowledge one card at a time, with quizzes, streaks and sparks.</span><span className="meta"><span>Feed · library · creator</span></span>

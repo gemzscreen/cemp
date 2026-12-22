@@ -2540,7 +2540,10 @@ $("#brandTop").innerHTML=MARK+"<span>darkwiz<b>scroll</b></span>";
 $("#sideNav").innerHTML=[["library","Library · Deep Dives",I.book,""],["market","Spark Market",I.bolt,"sparks"],["create","Creator Hub",I.pen,""],["fuel","Fuel the Build",I.flame,""],["how","How it works",I.help,""],["saved","Saved board",I.bookmark,"saved"],["stats","Your progress",I.chart,""]]
   .map(([v,l,ic,n])=>`<button type="button" data-open="${v}">${ic}${l}${n?`<span class="count" data-navcount="${n}"></span>`:""}</button>`).join("");
 document.documentElement.style.setProperty("--dwell",DWELL+"ms");
-rebuild();renderCats();
+rebuild();
+/* v3.32.0: CEMP's subject pages open the feed on one topic, e.g. /scroll?topic=geo. */
+{const t=new URLSearchParams(location.search).get("topic");if(t&&CAT[t])activeCat=t;}
+renderCats();
 welcomeEl();addBatch(8);refresh();
 setInterval(refresh,15000);
 feed.focus({preventScroll:true});

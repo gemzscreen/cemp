@@ -1,5 +1,5 @@
 "use client";
-// v3.29.0: the app's main navigation. Computers get a grouped sidebar with every place in it (from 861 px); it folds to an icon rail
+// v3.29.0: the app's main navigation, learning first since v3.32.0. Computers get a grouped sidebar with every place in it (from 861 px); it folds to an icon rail
 // below 1,200 px, on Structural Analysis (the drawing needs the width) and when the person folds it. Phones keep five tabs along the bottom.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -8,30 +8,30 @@ import NavIcon from "@/components/NavIcon";
 type Item = { href: string; label: string; icon: string; match: RegExp; plain?: boolean };
 const GROUPS: { name: string | null; items: Item[] }[] = [
   { name: null, items: [{ href: "/", label: "Dashboard", icon: "dashboard", match: /^\/$/ }] },
-  { name: "Work", items: [
-    { href: "/estimate/projects", label: "Projects", icon: "projects", match: /^\/estimate\/projects/ },
-    { href: "/estimate", label: "Estimate", icon: "estimate", match: /^\/estimate(?!\/(projects|rates))/ },
-    { href: "/estimate/rates", label: "My rates", icon: "rates", match: /^\/estimate\/rates/ },
-    { href: "/analysis", label: "Structural Analysis", icon: "analyse", match: /^\/analysis/ },
+  { name: "Learn", items: [
+    { href: "/education", label: "Lessons", icon: "learn", match: /^\/(education|subjects)/ },
+    { href: "/scroll", label: "darkwizscroll", icon: "scroll", match: /^\/scroll/, plain: true },
+    { href: "/games", label: "Games", icon: "games", match: /^\/games/ },
   ] },
   { name: "Reference", items: [
     { href: "/tools", label: "Tools", icon: "tools", match: /^\/(tools|conversions)/ },
     { href: "/practices", label: "Practices", icon: "practices", match: /^\/practices/ },
     { href: "/codes", label: "Codes", icon: "codes", match: /^\/codes/ },
+    { href: "/analysis", label: "Structural Analysis", icon: "analyse", match: /^\/analysis/ },
     { href: "/library", label: "Library", icon: "topics", match: /^\/library/ },
   ] },
-  { name: "Learn", items: [
-    { href: "/education", label: "Lessons", icon: "learn", match: /^\/education/ },
-    { href: "/scroll", label: "darkwizscroll", icon: "scroll", match: /^\/scroll/, plain: true },
-    { href: "/games", label: "Games", icon: "games", match: /^\/games/ },
+  { name: "Estimating", items: [
+    { href: "/estimate", label: "Estimate", icon: "estimate", match: /^\/estimate(?!\/(projects|rates))/ },
+    { href: "/estimate/projects", label: "Projects", icon: "projects", match: /^\/estimate\/projects/ },
+    { href: "/estimate/rates", label: "My rates", icon: "rates", match: /^\/estimate\/rates/ },
   ] },
 ];
 
 const TABS = [
   { href: "/", label: "Home", icon: "home", match: /^\/$/ },
-  { href: "/estimate", label: "Estimate", icon: "estimate", match: /^\/estimate/ },
-  { href: "/analysis", label: "Analyse", icon: "analyse", match: /^\/analysis/ },
-  { href: "/library", label: "Library", icon: "learn", match: /^\/(library|tools|practices|codes|education|conversions|entry|search|games)/ },
+  { href: "/education", label: "Lessons", icon: "learn", match: /^\/(education|subjects)/ },
+  { href: "/games", label: "Games", icon: "games", match: /^\/games/ },
+  { href: "/library", label: "Library", icon: "topics", match: /^\/(library|tools|practices|codes|conversions|entry|search|analysis|estimate)/ },
   { href: "/more", label: "More", icon: "more", match: /^\/(more|admin|account|saved|help|releases|api-docs)/ },
 ] as const;
 
@@ -87,6 +87,6 @@ export default function SideNav({ todo = 0, canReview = false }: { todo?: number
 export function PageName() {
   const path = usePathname();
   const special: [RegExp, string][] = [[/^\/$/, "Dashboard"], [/^\/analysis/, "Structural Analysis"], [/^\/estimate\/projects/, "Projects"], [/^\/estimate\/rates/, "My rates"], [/^\/games/, "Games"], [/^\/admin\/review/, "Review"], [/^\/admin/, "Admin"],
-    [/^\/tools/, "Tools"], [/^\/practices/, "Practices"], [/^\/codes/, "Codes"], [/^\/education/, "Learn"], [/^\/conversions/, "Conversions"], [/^\/search/, "Search"], [/^\/account/, "Account"], [/^\/saved/, "Saved"], [/^\/releases/, "Releases"], [/^\/help/, "Help"]];
+    [/^\/tools/, "Tools"], [/^\/practices/, "Practices"], [/^\/codes/, "Codes"], [/^\/education/, "Lessons"], [/^\/subjects/, "Subjects"], [/^\/estimate/, "Estimate"], [/^\/conversions/, "Conversions"], [/^\/search/, "Search"], [/^\/account/, "Account"], [/^\/saved/, "Saved"], [/^\/releases/, "Releases"], [/^\/help/, "Help"]];
   return <span className="page-name">{special.find(([r]) => r.test(path))?.[1] ?? TABS.find((t) => t.match.test(path))?.label ?? "CEMP"}</span>;
 }
