@@ -208,6 +208,40 @@ export default function Sketch({ kind, i }: { kind: string; i: Inputs }) {
       note = `Elevation: ${nd} downspout(s) shown; gutter falls to the outlets`;
       break;
     }
+    case "sanitary": {
+      const nUp = Math.max(0, Math.round(num(i.nUp, 1))), h = num(i.storeyH, 3), Ld = num(i.drain, 12), sl = String(i.slope) === "1" ? 1 : 2;
+      const nf = Math.min(nUp, 4) + 1, fh = 130 / nf, gy = 190, sx = 250, x0 = 40;
+      body = <g>
+        <line x1={x0} y1={gy} x2={W - 30} y2={gy} stroke={C.dim} strokeWidth="1" strokeDasharray="4 4" />
+        {Array.from({ length: nf }, (_, k) => { const y = gy - k * fh; return <g key={k}><line x1={x0} y1={y} x2={sx + 30} y2={y} stroke={C.right} strokeWidth="3" />
+          <path d={`M${x0 + 40} ${y - 12} v${8} q0 6 6 6 H${sx}`} fill="none" stroke={C.top} strokeWidth="4" />
+          <rect x={x0 + 30} y={y - 26} width={22} height={14} rx="3" fill={C.left} stroke={C.line} /><rect x={x0 + 100} y={y - 22} width={18} height={10} fill={C.left} stroke={C.line} /><path d={`M${x0 + 109} ${y - 12} v6`} stroke={C.top} strokeWidth="3" /></g>; })}
+        {nUp > 0 && <line x1={sx} y1={gy - (nf - 1) * fh - 6} x2={sx} y2={gy + 14} stroke={C.top} strokeWidth="6" />}
+        <path d={`M${sx} ${gy + 14} L${W - 50} ${gy + 30}`} stroke={C.top} strokeWidth="6" fill="none" />
+        <rect x={W - 52} y={gy + 20} width={30} height={26} fill={C.water} stroke={C.line} />
+        {nUp > 0 && <Label x={sx + 12} y={gy - (nf - 1) * fh + 14} t={`stack, ${nUp} floor${nUp > 1 ? "s" : ""} × ${fmt(h)} m`} anchor="start" />}
+        <Label x={x0 + 4} y={gy - (nf - 1) * fh - 30} t="fixtures → trap arms → branch" anchor="start" />
+        <Label x={(sx + W - 50) / 2 - 20} y={gy + 62} t={`building drain ${fmt(Ld)} m at ${sl}%`} /><Label x={W - 37} y={gy + 14} t="septic" />
+      </g>;
+      note = `Section: ${nf > 1 ? "branches into the stack, " : ""}building drain to the septic tank or sewer${nUp > 4 ? "; only 5 floors drawn" : ""}`;
+      break;
+    }
+    case "waterline": {
+      const rise = num(i.rise, 4), run = num(i.run, 25), bs = num(i.bsup, 10), kPa = num(i.kPa, 300), gy = 200, mx = 50, hx = 170, top = 60;
+      body = <g>
+        <line x1={20} y1={gy + 6} x2={W - 20} y2={gy + 6} stroke={C.dim} strokeWidth="1" strokeDasharray="4 4" />
+        <rect x={hx} y={top - 10} width={W - hx - 40} height={gy - top + 16} fill="none" stroke={C.right} strokeWidth="2" />
+        <circle cx={mx} cy={gy} r={11} fill={C.water} stroke={C.line} /><Label x={mx} y={gy + 30} t={`meter ${fmt(kPa)} kPa`} />
+        <path d={`M${mx + 11} ${gy} H${hx + 40} V${top + 20} H${W - 70}`} fill="none" stroke={C.water} strokeWidth="5" />
+        <path d={`M${hx + 40} ${gy - 40} H${W - 70}`} fill="none" stroke={C.water} strokeWidth="4" />
+        {[hx + 90, hx + 150, W - 70].map((x) => <g key={x}><path d={`M${x} ${top + 20} v14`} stroke={C.water} strokeWidth="3" /><rect x={x - 8} y={top + 34} width={16} height={8} fill={C.left} stroke={C.line} /><path d={`M${x} ${gy - 40} v14`} stroke={C.water} strokeWidth="3" /><rect x={x - 8} y={gy - 26} width={16} height={8} fill={C.left} stroke={C.line} /></g>)}
+        <DimLine a={[mx + 11, gy]} b={[hx + 40, gy]} t={`supply ${fmt(bs)} m`} off={-14} />
+        <DimLine a={[hx + 18, gy]} b={[hx + 18, top + 20]} t={`${fmt(rise)} m`} off={-4} />
+        <Label x={(hx + W - 40) / 2 + 20} y={top - 18} t={`longest run ${fmt(run)} m`} />
+      </g>;
+      note = "Meter, building supply, riser and mains to the fixtures";
+      break;
+    }
     case "lumber": {
       body = <g><polygon points="70,150 300,90 350,110 120,170" fill={C.top} stroke={C.line} /><polygon points="120,170 350,110 350,140 120,200" fill={C.right} stroke={C.line} /><polygon points="70,150 120,170 120,200 70,180" fill={C.left} stroke={C.line} />
         <Label x={210} y={95} t="L (ft)" /><Label x={60} y={200} t="t × w (in)" anchor="start" /><Label x={240} y={225} t="Board feet = pcs × t × w × L / 12" /></g>;

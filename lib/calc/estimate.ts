@@ -830,6 +830,8 @@ export const ESTIMATOR_META: EstimatorMeta[] = [
   { key: "est-ceiling", group: "Masonry & finishes", category: "masonry-finishes", icon: "ceiling", sketch: "ceiling", blurb: "Gypsum boards, furring, channels, hangers, screws" },
   { key: "est-waterproof", group: "Masonry & finishes", category: "masonry-finishes", icon: "waterproof", sketch: "waterproof", blurb: "Floors and decks with wall upturns, kits, corner tape" },
   { key: "est-gutter", group: "Roof drainage", category: "water-plumbing", icon: "gutter", sketch: "gutter", blurb: "Gutter pieces, brackets, downspouts, elbows, sealant" },
+  { key: "est-sanitary", group: "Plumbing", category: "water-plumbing", icon: "sanitary", sketch: "sanitary", blurb: "Drain, stack and branch sizes from fixture units; uPVC pipe, fittings, traps" },
+  { key: "est-water-line", group: "Plumbing", category: "water-plumbing", icon: "waterline", sketch: "waterline", blurb: "Water supply sizes from fixture units, pressure and run; PPR pipe and fittings" },
 ];
 
 export const ESTIMATE_CALCS: Calc[] = [footing, wallFooting, beam, column, slab, wall, stairs, chbWall, plaster, tank, septic, stand, lumber];

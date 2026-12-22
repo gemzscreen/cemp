@@ -21,6 +21,8 @@ export default function EstimateIcon({ kind, size = 40 }: { kind: string; size?:
       case "paint": return <><rect {...S} x="8" y="6" width="26" height="10" rx="2" /><path {...S} d="M34 11 h6 v10 H22 v6" /><rect {...S} x="19" y="27" width="6" height="15" rx="1" /></>;
       case "ceiling": return <><path {...S} d="M4 10 H44" /><path {...S} strokeWidth={1.2} d="M12 10 V22 M24 10 V22 M36 10 V22" /><path {...S} d="M6 22 H42 M6 26 H42" /><path {...S} strokeWidth={1.2} d="M14 22 v4 M24 22 v4 M34 22 v4" /><path {...S} d="M8 36 H40" strokeDasharray="3 3" /></>;
       case "waterproof": return <><path {...S} d="M6 18 V38 H42 V18" /><path {...S} strokeWidth={1.2} d="M9 18 V35 H39 V18" /><path {...S} d="M24 6 C 20 12 18 15 18 18 a6 6 0 0 0 12 0 C 30 15 28 12 24 6 Z" /></>;
+      case "sanitary": return <><path {...S} d="M30 4 V36 q0 4 -4 4 H6" /><path {...S} d="M30 14 H14 v4 M30 26 H18 v4" /><path {...S} d="M10 18 h8 M14 30 h8" /><path {...S} d="M40 44 L6 40" strokeWidth={1.2} strokeDasharray="2 3" /></>;
+      case "waterline": return <><circle {...S} cx={9} cy={36} r={5} /><path {...S} d="M14 36 H34 V10 H24" /><path {...S} d="M34 24 H42" /><path {...S} d="M24 10 v5 M42 24 v5" /><path {...S} strokeWidth={1.2} d="M22 18 q2 3 0 4 M40 32 q2 3 0 4" /></>;
       case "gutter": return <><path {...S} d="M4 14 L30 6 L30 12" /><path {...S} d="M26 14 h14 v4 a4 4 0 0 1 -4 4 h-6 a4 4 0 0 1 -4 -4 Z" /><path {...S} d="M34 22 V38 q0 4 -4 4 h-6" /><path {...S} strokeWidth={1.2} d="M18 44 q2 -2 4 0" /></>;
       default: return <rect {...S} x="8" y="8" width="32" height="32" />;
     }

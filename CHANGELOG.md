@@ -2,6 +2,16 @@
 
 All notable changes to CEMP Web App. Versions follow SemVer: each content batch bumps the minor version (v0.x.0), fixes bump the patch.
 
+## v3.31.0: plumbing sizing estimators (2026-12-22)
+
+- **Sanitary drainage sizing** (`/estimate/est-sanitary`): fixture counts for the ground floor and the upper floors (one stack), floors, storey height, trap arm, branch and building drain lengths, slope. Gives the drainage fixture units (UPC Table 702.1, private), the smallest ground and upper branch (Table 703.2 horizontal, never smaller than the largest trap; no WC on 50 mm, at most 3 on 75 mm), the soil stack (vertical column, at most 4 WC on 75 mm, never smaller than its branch), the building drain (2 %, or 1 % at 0.8 of the capacity for 100 mm and up; never smaller than anything above it) and its fall. Trap arm length checked against Table 1002.2 (water closet 1.83 m). Vents are not sized and the tool says so.
+- Bill of materials: uPVC S-1000 pipe by size in stock lengths with a cutting allowance, a wye per fixture on its branch, wyes into the building drain, a sanitary tee per upper floor and a long-sweep bend at the stack base, P-trap and elbow per fixture (not water closets or floor drains), closet bends, floor drain bodies, cleanouts (stack base, drain head, every 15 m) and solvent cement (one can per 30 joints).
+- **Cold-water supply sizing** (`/estimate/est-water-line`): fixture counts, pressure at the meter, rise to the highest fixture, longest run, building supply, main and branch lengths. Gives the WSFU (Table 610.3; hose bibbs 2.5 then 1.0), the pressure left, the Table 610.4 column (¾″ meter), the building supply (¾″ minimum), the main and each fixture's branch. Checks: pressure inside the table (below 207 kPa the 30–45 psi row is used and the check fails; over 552 kPa a pressure-reducing valve), the ¾″ meter's capacity. Bill: PPR PN20 pipe by size, tees, elbows, female adaptors, main ball valve and union.
+- Both are in `lib/calc/plumbing.ts` and read the Pipe Puzzle tables (`lib/pipe`, `lib/pipe/supply`), registered in CALCS, with sketches, icons and plumber + helper labour presets (3 fixture drains or 4 water outlets a day: verify).
+- Checked by `npx tsx scripts/plumbing-dump.ts | python3 scripts/plumbing-check.py` (tables typed again in inches, psi and feet; 8,000 random houses, every size, check, pipe count and main fittings; 0 mismatches).
+- Prices are not built in: price the material keys in My rates or on the project. Check them against a current canvass.
+- No migration.
+
 ## v3.29.0: new dashboard and sidebar (2026-12-22)
 
 - **Dashboard** (`app/(app)/page.tsx`): key figures (estimated value, quoted value, materials priced, structural models), the latest project with its total, cost build-up bar, items and next step, a project register with statuses, Needs attention, saved structural models and Learn. New accounts see three set-up steps.
